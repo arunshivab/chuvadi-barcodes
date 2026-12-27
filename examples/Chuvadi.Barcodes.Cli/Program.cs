@@ -1,218 +1,267 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — CLI with the encode command (decode arrives in M4)
-
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Chuvadi.Barcodes;
+using Chuvadi.Barcodes.Decoders;
 using Chuvadi.Barcodes.Encoders;
+using Chuvadi.Barcodes.Imaging;
 using Chuvadi.Barcodes.Rendering;
 
-string version = typeof(Program).Assembly
-    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-
-if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+// Command-line tool for visual checks and for the oracle scripts in tools/.
+//   encode qr|microqr <text> <out.svg|out.png> [level=M] [version=N] [mask=N] [charset=Auto] [fnc1=gs1|aim:XX] [module=4]
+//   encode-batch <cases.tsv> <outdir>   (tab-separated: id, format, level, charset, fnc1, data-hex(UTF-8))
+//     writes <outdir>/<id>.png and prints "<id>\t<sha256 of the matrix text>" per case.
+//   read <image.png|image.jpg>          prints every symbol found
+//   bench <image.png|image.jpg> [runs]  times ReadLuminance, Read and both (median, p95, min; single thread)
+//   bench-synthetic [runs]              times Read on a 4000 x 3000 synthetic image (no file needed)
+if (args.Length == 2 && args[0] == "read")
 {
-    PrintUsage(version);
-    return 0;
-}
-
-if (args[0] is "--version" or "version")
-{
-    Console.WriteLine($"chuvadi-barcodes {version}");
-    return 0;
-}
-
-if (args[0] != "encode")
-{
-    Console.Error.WriteLine($"Unknown command '{args[0]}'. Run 'chuvadi-barcodes --help'.");
-    return 2;
-}
-
-try
-{
-    return Encode(ParseOptions(args, 1));
-}
-catch (Exception ex) when (ex is BarcodeEncodingException or ArgumentException or FormatException or IOException)
-{
-    Console.Error.WriteLine($"error: {ex.Message}");
-    return 1;
-}
-
-static int Encode(Dictionary<string, string> o)
-{
-    string format = Get(o, "format", "qr").ToLowerInvariant();
-    string data = o.TryGetValue("data-file", out string? file) ? File.ReadAllText(file) : Require(o, "data");
-    string output = Require(o, "out");
-    int scale = GetInt(o, "scale", 8);
-    int dpi = GetInt(o, "dpi", 0);
-    QrCharacterSet charset = Get(o, "charset", "auto").ToLowerInvariant() switch
+    byte[] file = Load(args[1]);
+    ImageInfo info = ImageReader.ReadInfo(file);
+    Console.WriteLine($"{info.Format} {info.Width}x{info.Height} EXIF orientation {info.ExifOrientation} ({info.ExifStatus})");
+    LuminanceImage image = ImageReader.ReadLuminance(file);
+    foreach (ImageDecodeWarning w in image.Warnings)
     {
-        "auto" => QrCharacterSet.Auto,
-        "latin1" => QrCharacterSet.Latin1,
-        "utf8" => QrCharacterSet.Utf8,
-        "shiftjis" => QrCharacterSet.ShiftJis,
-        string other => throw new ArgumentException($"Unknown charset '{other}'."),
-    };
-
-    List<QrSymbol> symbols = [];
-    switch (format)
-    {
-        case "qr":
-            {
-                QrErrorCorrectionLevel level = Enum.Parse<QrErrorCorrectionLevel>(Get(o, "ecc", "M"), ignoreCase: true);
-                int? fixedVersion = o.ContainsKey("version") ? GetInt(o, "version", 0) : null;
-                QrEncodeOptions options = new()
-                {
-                    ErrorCorrection = level,
-                    MinVersion = fixedVersion ?? 1,
-                    MaxVersion = fixedVersion ?? 40,
-                    Mask = o.ContainsKey("mask") ? GetInt(o, "mask", 0) : null,
-                    CharacterSet = charset,
-                    EmitEci = !o.ContainsKey("no-eci"),
-                    Gs1 = o.ContainsKey("gs1"),
-                    BoostErrorCorrection = o.ContainsKey("boost"),
-                };
-                if (o.ContainsKey("structured-append"))
-                {
-                    symbols.AddRange(QrEncoder.EncodeStructuredAppend(data, GetInt(o, "structured-append", 2), options));
-                }
-                else
-                {
-                    symbols.Add(QrEncoder.Encode(data, options));
-                }
-
-                break;
-            }
-
-        case "microqr":
-            {
-                QrErrorCorrectionLevel level = Enum.Parse<QrErrorCorrectionLevel>(Get(o, "ecc", "L"), ignoreCase: true);
-                int? fixedVersion = o.ContainsKey("version") ? GetInt(o, "version", 0) : null;
-                symbols.Add(MicroQrEncoder.Encode(data, new MicroQrEncodeOptions
-                {
-                    ErrorCorrection = level,
-                    MinVersion = fixedVersion ?? 1,
-                    MaxVersion = fixedVersion ?? 4,
-                    Mask = o.ContainsKey("mask") ? GetInt(o, "mask", 0) : null,
-                    CharacterSet = charset,
-                }));
-                break;
-            }
-
-        default:
-            throw new ArgumentException($"Format '{format}' is not implemented yet. Available: qr, microqr.");
+        Console.WriteLine($"warning: {w.Message}");
     }
 
-    for (int i = 0; i < symbols.Count; i++)
+    IReadOnlyList<BarcodeResult> results = BarcodeReader.Read(image);
+    foreach (BarcodeResult r in results)
     {
-        QrSymbol symbol = symbols[i];
-        string path = symbols.Count == 1 ? output : NumberedPath(output, i + 1);
-        int quiet = o.ContainsKey("quiet") ? GetInt(o, "quiet", 4) : symbol.QuietZone;
-        string extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension == ".svg")
-        {
-            File.WriteAllText(path, SvgRenderer.Render(symbol.Matrix, new SvgRenderOptions
-            {
-                ModuleSize = scale,
-                QuietZone = quiet,
-            }));
-        }
-        else if (extension == ".png")
-        {
-            File.WriteAllBytes(path, PngRenderer.Render(symbol.Matrix, new RasterRenderOptions
-            {
-                ModuleSize = scale,
-                QuietZone = quiet,
-                Dpi = dpi,
-            }));
-        }
-        else
-        {
-            throw new ArgumentException("Output file must end in .svg or .png.");
-        }
+        Console.WriteLine($"{r.Format} v{r.Qr!.Version} {r.Qr!.QrLevel?.ToString() ?? r.Qr!.MicroQrLevel?.ToString()} mask {r.Qr!.Mask} at ({r.Corners[0].X:F1}, {r.Corners[0].Y:F1}): {r.Text ?? "(no text: " + r.TextError + ")"}");
+    }
 
-        string name = symbol.Format == BarcodeFormat.MicroQrCode ? $"M{symbol.Version}" : symbol.Version.ToString(CultureInfo.InvariantCulture);
-        string sequence = symbol.StructuredAppendCount > 0
-            ? $", part {symbol.StructuredAppendIndex + 1}/{symbol.StructuredAppendCount}"
-            : string.Empty;
-        Console.WriteLine(
-            $"{path}: {symbol.Format} version {name}, level {symbol.ErrorCorrection}, mask {symbol.Mask}, " +
-            $"{symbol.Matrix.Width}x{symbol.Matrix.Height} modules{sequence}");
+    Console.WriteLine($"{results.Count} symbol(s)");
+    return results.Count > 0 ? 0 : 1;
+}
+
+if (args.Length >= 2 && args[0] == "read-tsv")
+{
+    // read-tsv <image>...: one line per result: file, format, version, level, corrected, erased, inverted, mirrored, bytes as hex
+    for (int a = 1; a < args.Length; a++)
+    {
+        byte[] file = Load(args[a]);
+        foreach (BarcodeResult r in BarcodeReader.Read(ImageReader.ReadLuminance(file)))
+        {
+            string level = r.Qr!.QrLevel?.ToString() ?? r.Qr!.MicroQrLevel?.ToString() ?? "";
+            Console.WriteLine(string.Join('\t', args[a], r.Format, r.Qr!.Version, level, r.Qr!.CorrectedCodewords, r.Qr!.ErasedCodewords, r.Inverted, r.Mirrored, Convert.ToHexStringLower(r.Bytes.Span)));
+        }
     }
 
     return 0;
 }
 
-static Dictionary<string, string> ParseOptions(string[] args, int start)
+if (args.Length >= 2 && args[0] == "bench")
 {
-    Dictionary<string, string> result = new(StringComparer.Ordinal);
+    byte[] file = Load(args[1]);
+    int runs = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 15;
+    Machine();
+    ImageInfo info = ImageReader.ReadInfo(file);
+    LuminanceImage image = ImageReader.ReadLuminance(file);
+    int found = BarcodeReader.Read(image).Count;
+    Console.WriteLine($"file: {args[1]} ({file.Length:N0} bytes), {info.Format} {info.Width}x{info.Height}, {found} symbol(s), {runs} runs after 2 warm-ups");
+    Report("ReadLuminance", runs, () => ImageReader.ReadLuminance(file));
+    Report("Read", runs, () => BarcodeReader.Read(image));
+    Report("both", runs, () => BarcodeReader.Read(ImageReader.ReadLuminance(file)));
+    return 0;
+}
+
+if (args.Length >= 1 && args[0] == "bench-synthetic")
+{
+    int runs = args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : 15;
+    Machine();
+    LuminanceImage image = Synthetic();
+    Console.WriteLine($"synthetic 4000x3000, {BarcodeReader.Read(image).Count} symbol(s), {runs} runs after 2 warm-ups");
+    Report("Read", runs, () => BarcodeReader.Read(image));
+    return 0;
+}
+
+if (args.Length >= 1 && args[0] == "encode" && args.Length >= 4)
+{
+    Dictionary<string, string> opts = Options(args, 4);
+    MatrixSymbol symbol = Build(args[1], args[2], opts);
+    Write(symbol, args[3], int.Parse(Get(opts, "module", "4"), CultureInfo.InvariantCulture));
+    Console.WriteLine($"{symbol.Format} {symbol.Matrix.Width}x{symbol.Matrix.Height} -> {args[3]}");
+    return 0;
+}
+
+if (args.Length == 3 && args[0] == "encode-batch")
+{
+    Directory.CreateDirectory(args[2]);
+    foreach (string line in File.ReadAllLines(args[1]))
+    {
+        if (line.Length == 0 || line[0] == '#')
+        {
+            continue;
+        }
+
+        string[] f = line.Split('\t');
+        Dictionary<string, string> opts = new(StringComparer.Ordinal)
+        {
+            ["level"] = f[2],
+            ["charset"] = f[3],
+        };
+        if (f[4].Length > 0)
+        {
+            opts["fnc1"] = f[4];
+        }
+
+        string text = Encoding.UTF8.GetString(Convert.FromHexString(f[5]));
+        MatrixSymbol symbol = Build(f[1], text, opts);
+        Write(symbol, Path.Combine(args[2], f[0] + ".png"), 4);
+        Console.WriteLine($"{f[0]}\t{MatrixHash(symbol.Matrix)}");
+    }
+
+    return 0;
+}
+
+if (args.Length == 4 && args[0] == "encode-structured")
+{
+    // encode-structured <text> <maxVersion> <outprefix>: one PNG per part, <outprefix>-<index>.png
+    IReadOnlyList<QrSymbol> parts = QrEncoder.EncodeStructuredAppend(args[1], new QrStructuredAppendOptions { MaxVersion = int.Parse(args[2], CultureInfo.InvariantCulture) });
+    foreach (QrSymbol part in parts)
+    {
+        string path = args[3] + "-" + (part.StructuredAppend!.Index + 1).ToString(CultureInfo.InvariantCulture) + ".png";
+        Write(part, path, 4);
+        Console.WriteLine($"{path}\tv{part.Version}\t{part.StructuredAppend.Index}/{part.StructuredAppend.Count}");
+    }
+
+    return 0;
+}
+
+Console.Error.WriteLine("usage: encode qr|microqr <text> <out.svg|out.png> [key=value...] | encode-batch <cases.tsv> <outdir> | encode-structured <text> <maxVersion> <outprefix> | read <image> | read-tsv <image>... | bench <image> [runs] | bench-synthetic [runs]");
+return 2;
+
+static MatrixSymbol Build(string format, string text, Dictionary<string, string> opts)
+{
+    QrCharacterSet charset = Enum.Parse<QrCharacterSet>(Get(opts, "charset", "Auto"));
+    int? version = opts.TryGetValue("version", out string? v) ? int.Parse(v, CultureInfo.InvariantCulture) : null;
+    int? mask = opts.TryGetValue("mask", out string? m) ? int.Parse(m, CultureInfo.InvariantCulture) : null;
+    if (format == "microqr")
+    {
+        return MicroQrEncoder.Encode(text, new MicroQrEncodeOptions
+        {
+            ErrorCorrection = Enum.Parse<MicroQrErrorCorrectionLevel>(Get(opts, "level", "L")),
+            Version = version,
+            Mask = mask,
+            CharacterSet = charset,
+        });
+    }
+
+    QrFnc1Mode fnc1 = QrFnc1Mode.None;
+    string? ai = null;
+    if (opts.TryGetValue("fnc1", out string? f))
+    {
+        fnc1 = f == "gs1" ? QrFnc1Mode.Gs1 : QrFnc1Mode.Aim;
+        ai = f.StartsWith("aim:", StringComparison.Ordinal) ? f[4..] : null;
+    }
+
+    return QrEncoder.Encode(text, new QrEncodeOptions
+    {
+        ErrorCorrection = Enum.Parse<QrErrorCorrectionLevel>(Get(opts, "level", "M")),
+        Version = version,
+        Mask = mask,
+        CharacterSet = charset,
+        Fnc1 = fnc1,
+        AimApplicationIndicator = ai,
+    });
+}
+
+static void Write(MatrixSymbol symbol, string path, int module)
+{
+    if (path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+    {
+        File.WriteAllText(path, SvgRenderer.Render(symbol, new SvgRenderOptions { ModuleSize = module }));
+    }
+    else
+    {
+        File.WriteAllBytes(path, PngRenderer.Render(symbol, new PngRenderOptions { ModuleSize = module }));
+    }
+}
+
+static string MatrixHash(BitMatrix matrix) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(matrix.ToString())));
+
+static Dictionary<string, string> Options(string[] args, int start)
+{
+    Dictionary<string, string> opts = new(StringComparer.Ordinal);
     for (int i = start; i < args.Length; i++)
     {
-        string arg = args[i];
-        if (!arg.StartsWith("--", StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"Unexpected argument '{arg}'.");
-        }
+        int eq = args[i].IndexOf('=', StringComparison.Ordinal);
+        opts[args[i][..eq]] = args[i][(eq + 1)..];
+    }
 
-        string key = arg[2..];
-        bool isFlag = key is "gs1" or "boost" or "no-eci";
-        if (isFlag)
+    return opts;
+}
+
+static string Get(Dictionary<string, string> opts, string key, string fallback) => opts.TryGetValue(key, out string? value) ? value : fallback;
+
+static void Machine() =>
+    Console.WriteLine($"machine: {RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}, {Environment.ProcessorCount} logical processors, .NET {Environment.Version}");
+
+static void Report(string label, int runs, Func<object> work)
+{
+    work();
+    work();
+    double[] times = new double[runs];
+    for (int i = 0; i < runs; i++)
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        work();
+        times[i] = watch.Elapsed.TotalMilliseconds;
+    }
+
+    Array.Sort(times);
+    double p95 = times[Math.Min(runs - 1, (int)Math.Ceiling(0.95 * runs) - 1)];
+    Console.WriteLine($"  {label,-14} median {times[runs / 2],8:F1} ms   p95 {p95,8:F1} ms   min {times[0],8:F1} ms");
+}
+
+// A 12 MP grey image: mid-grey noise with one code at 12 px per module, placed off-centre.
+static LuminanceImage Synthetic()
+{
+    const int Width = 4000;
+    const int Height = 3000;
+    byte[] pixels = new byte[Width * Height];
+    Random random = new(1);
+    for (int i = 0; i < pixels.Length; i++)
+    {
+        pixels[i] = (byte)(150 + random.Next(60));
+    }
+
+    QrSymbol symbol = QrEncoder.Encode("https://example.org/benchmark/synthetic-12mp", new QrEncodeOptions());
+    int module = 12;
+    int size = (symbol.Matrix.Width + 8) * module;
+    int left = 2300;
+    int top = 1400;
+    for (int y = 0; y < size; y++)
+    {
+        for (int x = 0; x < size; x++)
         {
-            result[key] = "true";
-        }
-        else if (i + 1 < args.Length)
-        {
-            result[key] = args[++i];
-        }
-        else
-        {
-            throw new ArgumentException($"Option '{arg}' needs a value.");
+            int mx = (x / module) - 4;
+            int my = (y / module) - 4;
+            bool dark = mx >= 0 && my >= 0 && mx < symbol.Matrix.Width && my < symbol.Matrix.Height && symbol.Matrix[mx, my];
+            pixels[((top + y) * Width) + left + x] = dark ? (byte)40 : (byte)225;
         }
     }
 
-    return result;
+    return LuminanceImage.FromGray8(pixels, Width, Height, Width);
 }
 
-static string Get(Dictionary<string, string> o, string key, string fallback) =>
-    o.TryGetValue(key, out string? value) ? value : fallback;
-
-static string Require(Dictionary<string, string> o, string key) =>
-    o.TryGetValue(key, out string? value) ? value : throw new ArgumentException($"Missing --{key}.");
-
-static int GetInt(Dictionary<string, string> o, string key, int fallback) =>
-    o.TryGetValue(key, out string? value) ? int.Parse(value, CultureInfo.InvariantCulture) : fallback;
-
-static string NumberedPath(string path, int n)
+// A missing or unreadable input file is a one-line error with exit code 2, not a stack trace.
+static byte[] Load(string path)
 {
-    string directory = Path.GetDirectoryName(path) ?? string.Empty;
-    string name = Path.GetFileNameWithoutExtension(path);
-    return Path.Combine(directory, $"{name}-{n}{Path.GetExtension(path)}");
-}
-
-static void PrintUsage(string version)
-{
-    Console.WriteLine($"chuvadi-barcodes {version}");
-    Console.WriteLine();
-    Console.WriteLine("Usage:");
-    Console.WriteLine("  chuvadi-barcodes encode --format qr|microqr --data TEXT --out FILE.svg|FILE.png [options]");
-    Console.WriteLine();
-    Console.WriteLine("Options:");
-    Console.WriteLine("  --data-file PATH           read the data from a UTF-8 file instead of --data");
-    Console.WriteLine("  --ecc L|M|Q|H              error correction level (QR default M, Micro QR default L)");
-    Console.WriteLine("  --version N                force a version (QR 1-40, Micro QR 1-4)");
-    Console.WriteLine("  --mask N                   force a mask (QR 0-7, Micro QR 0-3)");
-    Console.WriteLine("  --charset auto|latin1|utf8|shiftjis");
-    Console.WriteLine("  --no-eci                   do not emit ECI 26 for UTF-8 data");
-    Console.WriteLine("  --gs1                      GS1 QR Code (use U+001D between variable-length fields)");
-    Console.WriteLine("  --boost                    raise error correction while keeping the version");
-    Console.WriteLine("  --structured-append N      split across N linked QR symbols (writes FILE-1, FILE-2, ...)");
-    Console.WriteLine("  --scale N                  pixels (PNG) or units (SVG) per module, default 8");
-    Console.WriteLine("  --quiet N                  quiet zone in modules (default 4 for QR, 2 for Micro QR)");
-    Console.WriteLine("  --dpi N                    resolution recorded in PNG files");
-    Console.WriteLine();
-    Console.WriteLine("Decoding arrives in milestone M4.");
+    try
+    {
+        return File.ReadAllBytes(path);
+    }
+    catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine($"cannot read {path}: {e.Message}");
+        Environment.Exit(2);
+        throw;
+    }
 }

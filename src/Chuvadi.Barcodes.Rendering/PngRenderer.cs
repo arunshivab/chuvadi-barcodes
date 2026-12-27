@@ -1,24 +1,40 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — PNG rendering
-
 using System;
-using Chuvadi.Barcodes.Imaging;
+using System.Threading;
+using Chuvadi.Barcodes.Imaging.Png;
 
 namespace Chuvadi.Barcodes.Rendering;
 
-/// <summary>Renders a <see cref="BitMatrix"/> to a PNG file.</summary>
+/// <summary>Renders symbols as 1-bit indexed PNG images with an exact integer module size.</summary>
 public static class PngRenderer
 {
-    /// <summary>Renders <paramref name="matrix"/> to PNG bytes.</summary>
-    /// <param name="matrix">The symbol modules.</param>
-    /// <param name="options">Options, or <see langword="null"/> for defaults.</param>
+    /// <summary>Renders a symbol.</summary>
+    /// <param name="symbol">The symbol.</param>
+    /// <param name="options">Options, or <see langword="null"/> for <see cref="PngRenderOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The PNG file bytes.</returns>
-    public static byte[] Render(BitMatrix matrix, RasterRenderOptions? options = null)
+    /// <exception cref="ArgumentException">An option is invalid.</exception>
+    /// <exception cref="BarcodeLimitExceededException">The image would pass the pixel limit.</exception>
+    public static byte[] Render(MatrixSymbol symbol, PngRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(matrix);
-        RasterRenderOptions opts = options ?? new RasterRenderOptions();
-        LuminanceImage image = RasterRenderer.Render(matrix, opts);
-        return PngWriter.WriteGray8(image.Width, image.Height, image.Pixels.Span, opts.Dpi);
+        ArgumentNullException.ThrowIfNull(symbol);
+        options ??= PngRenderOptions.Default;
+        ArgumentNullException.ThrowIfNull(options.DarkColor, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.Limits, nameof(options));
+        RenderLayout layout = RenderLayout.Create(symbol, options.ModuleSize, options.QuietZone);
+        layout.RequirePixels(options.Limits);
+        (byte R, byte G, byte B, byte A) dark = ColourText.Parse(options.DarkColor, nameof(options));
+        (byte R, byte G, byte B, byte A) light = options.LightColor is null ? ((byte)255, (byte)255, (byte)255, (byte)0) : ColourText.Parse(options.LightColor, nameof(options));
+        int pixelsPerMetre = 0;
+        if (options.Dpi is int dpi)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(dpi, 1, nameof(options));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(dpi, 100_000, nameof(options));
+            pixelsPerMetre = (int)Math.Round(dpi / 0.0254, MidpointRounding.AwayFromZero);
+        }
+
+        byte[] palette = [light.R, light.G, light.B, light.A, dark.R, dark.G, dark.B, dark.A];
+        int side = (int)layout.PixelSide;
+        BitMatrix matrix = symbol.Matrix;
+        return PngWriter.WriteIndexed1Bit(side, side, (x, y) => layout.IsDark(matrix, x, y), palette, pixelsPerMetre, cancellationToken);
     }
 }

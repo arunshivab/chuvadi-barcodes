@@ -97,11 +97,50 @@ jobs:
           --configuration Release
           --output artifacts/
 
+      - name: Check packages (pure BCL, no third-party dependencies; Rule 5 B-95)
+        run: python3 tools/check_packages.py src artifacts
+
       - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
           name: nuget-packages-ci
           path: artifacts/*.nupkg
+
+  aot-smoke:
+    name: AOT Smoke (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish NativeAOT (any trim or AOT warning fails the job; Rule 5 B-78)
+        shell: bash
+        run: |
+          dotnet publish tests/Chuvadi.Barcodes.AotSmoke/Chuvadi.Barcodes.AotSmoke.csproj \
+            --configuration Release --runtime ${{ matrix.rid }} --output aot 2>&1 | tee publish.log
+          if grep -E "warning (IL[0-9]{4}|IL3[0-9]{3})" publish.log; then
+            echo "::error::Trim or AOT warnings in the NativeAOT publish."
+            exit 1
+          fi
+
+      - name: Run the AOT binary
+        shell: bash
+        run: |
+          ls -l aot
+          ./aot/Chuvadi.Barcodes.AotSmoke${{ matrix.rid == 'win-x64' && '.exe' || '' }} tests/Chuvadi.Barcodes.Imaging.Tests/Fixtures/Jpeg/baseline-420.jpg
 
   wasm-smoke:
     name: WASM Smoke

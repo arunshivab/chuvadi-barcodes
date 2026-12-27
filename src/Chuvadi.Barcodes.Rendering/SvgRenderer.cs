@@ -1,51 +1,60 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — SVG rendering
-
 using System;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 
 namespace Chuvadi.Barcodes.Rendering;
 
-/// <summary>
-/// Renders a <see cref="BitMatrix"/> as a compact SVG document. The view box is measured in
-/// modules, so the symbol stays exact at any display size. Horizontal runs of dark modules
-/// are merged into single path rectangles.
-/// </summary>
+/// <summary>Renders symbols as SVG: one path for all dark modules, horizontal runs merged.</summary>
 public static class SvgRenderer
 {
-    /// <summary>Renders <paramref name="matrix"/> to an SVG document string.</summary>
-    /// <param name="matrix">The symbol modules.</param>
-    /// <param name="options">Options, or <see langword="null"/> for defaults.</param>
-    /// <returns>The SVG markup (UTF-8 text, no BOM needed).</returns>
-    public static string Render(BitMatrix matrix, SvgRenderOptions? options = null)
+    /// <summary>Renders a symbol.</summary>
+    /// <param name="symbol">The symbol.</param>
+    /// <param name="options">Options, or <see langword="null"/> for <see cref="SvgRenderOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The SVG document.</returns>
+    /// <exception cref="ArgumentException">An option is invalid.</exception>
+    /// <exception cref="BarcodeLimitExceededException">The module size passes the limit.</exception>
+    public static string Render(MatrixSymbol symbol, SvgRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(matrix);
-        SvgRenderOptions opts = options ?? new SvgRenderOptions();
-        ArgumentOutOfRangeException.ThrowIfNegative(opts.QuietZone, nameof(options));
-        if (opts.ModuleSize <= 0)
+        ArgumentNullException.ThrowIfNull(symbol);
+        options ??= SvgRenderOptions.Default;
+        ArgumentNullException.ThrowIfNull(options.DarkColor, nameof(options));
+        ArgumentNullException.ThrowIfNull(options.Limits, nameof(options));
+        RenderLayout layout = RenderLayout.Create(symbol, options.ModuleSize, options.QuietZone);
+        if (options.ModuleSize > options.Limits.MaxSvgModuleSize)
         {
-            throw new ArgumentOutOfRangeException(nameof(options), "ModuleSize must be positive.");
+            throw new BarcodeLimitExceededException(nameof(RenderLimits.MaxSvgModuleSize), options.Limits.MaxSvgModuleSize, options.ModuleSize);
         }
 
-        int q = opts.QuietZone;
-        int w = matrix.Width + (2 * q);
-        int h = matrix.Height + (2 * q);
-        CultureInfo ci = CultureInfo.InvariantCulture;
+        (byte R, byte G, byte B, byte A) dark = ColourText.Parse(options.DarkColor, nameof(options));
+        (byte R, byte G, byte B, byte A)? light = options.LightColor is null ? null : ColourText.Parse(options.LightColor, nameof(options));
+        string? title = options.Title is null ? null : EscapeTitle(options.Title);
 
-        StringBuilder sb = new();
-        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\"");
-        sb.Append(ci, $" width=\"{w * opts.ModuleSize}\" height=\"{h * opts.ModuleSize}\"");
-        sb.Append(ci, $" viewBox=\"0 0 {w} {h}\" shape-rendering=\"crispEdges\">\n");
-        if (opts.LightColor is not null)
+        int total = layout.TotalModules;
+        long side = layout.PixelSide;
+        StringBuilder svg = new();
+        svg.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{side}\" height=\"{side}\" viewBox=\"0 0 {total} {total}\" shape-rendering=\"crispEdges\">\n");
+        if (title is not null)
         {
-            sb.Append(ci, $"<rect width=\"{w}\" height=\"{h}\" fill=\"{Escape(opts.LightColor)}\"/>\n");
+            svg.Append("<title>").Append(title).Append("</title>\n");
         }
 
-        sb.Append(ci, $"<path fill=\"{Escape(opts.DarkColor)}\" d=\"");
+        if (light is (byte R, byte G, byte B, byte A) l)
+        {
+            svg.Append(CultureInfo.InvariantCulture, $"<rect width=\"{total}\" height=\"{total}\" fill=\"{ColourText.ToHex(l)}\"{Opacity(l.A)}/>\n");
+        }
+
+        svg.Append(CultureInfo.InvariantCulture, $"<path fill=\"{ColourText.ToHex(dark)}\"{Opacity(dark.A)} d=\"");
+        BitMatrix matrix = symbol.Matrix;
+        bool first = true;
         for (int y = 0; y < matrix.Height; y++)
         {
+            if ((y & 31) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             int x = 0;
             while (x < matrix.Width)
             {
@@ -61,16 +70,56 @@ public static class SvgRenderer
                     x++;
                 }
 
-                sb.Append(ci, $"M{start + q} {y + q}h{x - start}v1h-{x - start}z");
+                if (!first)
+                {
+                    svg.Append(' ');
+                }
+
+                first = false;
+                svg.Append(CultureInfo.InvariantCulture, $"M{start + layout.QuietZone},{y + layout.QuietZone}h{x - start}v1h-{x - start}z");
             }
         }
 
-        sb.Append("\"/>\n</svg>\n");
-        return sb.ToString();
+        svg.Append("\"/>\n</svg>\n");
+        return svg.ToString();
     }
 
-    private static string Escape(string value) =>
-        value.Replace("&", "&amp;", StringComparison.Ordinal)
-             .Replace("\"", "&quot;", StringComparison.Ordinal)
-             .Replace("<", "&lt;", StringComparison.Ordinal);
+    private static string Opacity(byte alpha) =>
+        alpha == 255 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" fill-opacity=\"{alpha / 255.0:0.####}\"");
+
+    private static string EscapeTitle(string title)
+    {
+        StringBuilder text = new(title.Length);
+        foreach (char c in title)
+        {
+            switch (c)
+            {
+                case '&':
+                    text.Append("&amp;");
+                    break;
+                case '<':
+                    text.Append("&lt;");
+                    break;
+                case '>':
+                    text.Append("&gt;");
+                    break;
+                case '"':
+                    text.Append("&quot;");
+                    break;
+                case '\'':
+                    text.Append("&apos;");
+                    break;
+                default:
+                    if (char.IsControl(c) && c != '\t' && c != '\n' && c != '\r')
+                    {
+                        throw new ArgumentException("Title contains a control character XML can't hold.", nameof(title));
+                    }
+
+                    text.Append(c);
+                    break;
+            }
+        }
+
+        return text.ToString();
+    }
 }

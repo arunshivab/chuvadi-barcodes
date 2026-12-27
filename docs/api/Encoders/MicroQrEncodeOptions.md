@@ -1,38 +1,40 @@
 # MicroQrEncodeOptions
 
-**Class** in `Chuvadi.Barcodes.Encoders` (Encoders)
+**Record** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-Options for `MicroQrEncoder`. Available levels: M1 detection only (use L); M2 and M3 L or M; M4 L, M or Q. Level H does not exist in Micro QR.
+Options for `MicroQrEncoder`. Immutable; use `with` to change a copy.
 
 ```csharp
-public sealed class MicroQrEncodeOptions
+public sealed record MicroQrEncodeOptions
 ```
 
 ## Properties
 
+### `Default`
+
+__static__
+
+```csharp
+static MicroQrEncodeOptions Default
+```
+
+Gets the default options.
+
 ### `ErrorCorrection`
 
 ```csharp
-QrErrorCorrectionLevel ErrorCorrection
+MicroQrErrorCorrectionLevel ErrorCorrection
 ```
 
-Error correction level (L, M or Q). Default `QrErrorCorrectionLevel.L`.
+Gets the error-correction level. Default `MicroQrErrorCorrectionLevel.L`. `MicroQrErrorCorrectionLevel.DetectionOnly` means M1 (the only version without correction); any other level never selects M1.
 
-### `MinVersion`
+### `Version`
 
 ```csharp
-int MinVersion
+int? Version
 ```
 
-Smallest version (1 = M1 … 4 = M4). Default 1.
-
-### `MaxVersion`
-
-```csharp
-int MaxVersion
-```
-
-Largest version (1 = M1 … 4 = M4). Default 4.
+Gets an exact version (1–4 for M1–M4), or `null` for the smallest that fits. Version 1 requires `MicroQrErrorCorrectionLevel.DetectionOnly`.
 
 ### `Mask`
 
@@ -40,7 +42,7 @@ Largest version (1 = M1 … 4 = M4). Default 4.
 int? Mask
 ```
 
-Mask pattern 0–3, or `null` to pick the best mask. Default null.
+Gets a fixed mask (0–3), or `null` to choose automatically.
 
 ### `CharacterSet`
 
@@ -48,7 +50,7 @@ Mask pattern 0–3, or `null` to pick the best mask. Default null.
 QrCharacterSet CharacterSet
 ```
 
-Character set for byte-mode data: `QrCharacterSet.Auto` and `QrCharacterSet.Latin1` accept ISO-8859-1 only (Micro QR has no ECI); `QrCharacterSet.ShiftJis` enables Kanji mode. `QrCharacterSet.Utf8` writes UTF-8 bytes without an ECI. Default `QrCharacterSet.Auto`.
+Gets how text is turned into bytes: `QrCharacterSet.Auto` and `QrCharacterSet.Latin1` mean ISO-8859-1; `QrCharacterSet.ShiftJis` uses Kanji mode where it can. `QrCharacterSet.Utf8` is not available (Micro QR has no ECI).
 
 ---
 

@@ -3,12 +3,13 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Encoders</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Encoders</RootNamespace>
-    <Description>Encoders for every supported 1D and 2D symbology (QR, Micro QR, rMQR, Data Matrix, PDF417, MicroPDF417, Aztec, MaxiCode, Code 128, Code 39, Code 93, Codabar, EAN/UPC, ITF, GS1 DataBar and more). Produces module grids and bar-width patterns.</Description>
+    <Description>QR Code Model 2 (versions 1–40, all modes, ECI, GS1 and AIM FNC1, structured append) and Micro QR (M1–M4) encoders, written from public descriptions of the format.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Encoders.Tests" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Conformance.Tests" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Decoders.Tests" />
   </ItemGroup>
 
   <ItemGroup>

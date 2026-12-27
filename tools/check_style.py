@@ -52,6 +52,10 @@ REQUIRED_USINGS = {
     "IReadOnlyCollection":  "using System.Collections.Generic;",
     # System namespace — expanded to catch unused 'using System;'
     "Math":                     "using System;",
+    "OperationCanceledException": "using System;",
+    "AppContext":               "using System;",
+    "GC":                       "using System;",
+    "AsSpan":                   "using System;",  # MemoryExtensions.AsSpan
     "Exception":                "using System;",
     "ArgumentException":        "using System;",
     "ArgumentNullException":    "using System;",
@@ -194,7 +198,8 @@ def check_file(path):
             ):
                 continue
         # Check if the type name appears as a word in the code
-        if re.search(r'\b' + re.escape(type_name) + r'\b', code_no_strings):
+        # A member access such as `.Span` or `.Memory` is not a use of the type.
+        if re.search(r'(?<!\.)\b' + re.escape(type_name) + r'\b', code_no_strings):
             # Skip if the type is already used fully-qualified
             required_ns = required_using.removeprefix("using ").removesuffix(";")
             fully_qualified = required_ns + "." + type_name

@@ -63,6 +63,7 @@ class TypeDecl:
 
 # Doc-comment line: /// optional whitespace then either a tag-bearing line or content
 DOC_LINE = re.compile(r'^\s*///\s?(.*)$')
+ATTRIBUTE_LINE = re.compile(r'^\s*\[[^\]]*\]\s*$')
 
 # A type declaration: optional modifiers, then "class|struct|enum|interface|record",
 # then name (may include : base list)
@@ -77,16 +78,59 @@ TYPE_DECL = re.compile(
     r'\s*[;{]?\s*$'                        # allow trailing ; for no-body declarations
 )
 
+# A type that isn't public (internal, private, protected, file, or no access modifier). Its body is
+# skipped whole: a `public` type nested inside it isn't part of the public API, so it gets no page.
+NONPUBLIC_TYPE_DECL = re.compile(
+    r'^\s*(?:(?:internal|private|protected|file)\s+)*'
+    r'(?:(?:abstract|sealed|static|partial|readonly|ref)\s+)*'
+    r'(?:class|struct|enum|interface|record(?:\s+(?:class|struct))?)\s+'
+    r'[A-Z][A-Za-z0-9_]*'
+)
+
+
+def skip_type_body(lines: list[str], i: int) -> int:
+    """Index of the line after the type declared on line i: its closing brace, or the ';' of a no-body declaration."""
+    if lines[i].rstrip().endswith(";"):
+        return i + 1
+    depth = 0
+    seen_open = False
+    j = i
+    while j < len(lines):
+        for ch in lines[j]:
+            if ch == "{":
+                depth += 1
+                seen_open = True
+            elif ch == "}":
+                depth -= 1
+        if seen_open and depth == 0:
+            return j + 1
+        j += 1
+    return j
+
+
 # Member: looks for public methods, properties, fields with their signature
 # Accepts multiline; we'll only match the first line of the declaration.
 MEMBER_DECL = re.compile(
     r'^\s*public\s+'
     r'(?P<modifiers>(?:(?:static|virtual|abstract|override|sealed|readonly|const|new|async|extern)\s+)*)'
     r'(?P<rest>[^{;]+?)'
-    r'(?P<terminator>[{;]|\)\s*$)'
+    r'(?P<terminator>[{;]|\)\s*(?:=>[^;]*)?$)'
+)
+
+# An indexer: "public bool this[int x, int y]", its body on the following lines or after "=>".
+INDEXER = re.compile(
+    r'^\s*public\s+'
+    r'(?P<type>[^=(){};\[]+?)\s+this\[(?P<params>[^\]]*)\]\s*(?:=>.*)?$'
 )
 
 # Enum value: an identifier optionally followed by = value, then comma or close brace
+# A property whose accessor block starts on the next line: "public long MaxPixels" then "{".
+BLOCK_PROPERTY = re.compile(
+    r'^\s*public\s+'
+    r'(?P<modifiers>(?:(?:static|virtual|abstract|override|sealed|new)\s+)*)'
+    r'(?P<rest>[^=(){};]+?\s+[A-Z][A-Za-z0-9_]*)\s*$'
+)
+
 ENUM_VALUE = re.compile(r'^\s*(?P<name>[A-Z][A-Za-z0-9_]*)\s*(?:=\s*[^,}]+)?\s*[,}]?\s*$')
 
 NAMESPACE_DECL = re.compile(r'^\s*namespace\s+(?P<ns>[^;{]+)[;{]?\s*$')
@@ -201,6 +245,13 @@ def parse_file(path: Path) -> list[TypeDecl]:
         if i >= len(lines):
             break
 
+        # Attribute lines ([Flags], [Obsolete(...)]) may sit between the doc comment and the type.
+        if doc_lines:
+            while i < len(lines) and ATTRIBUTE_LINE.match(lines[i]):
+                i += 1
+            if i >= len(lines):
+                break
+
         # Try type declaration
         type_match = TYPE_DECL.match(lines[i])
         if type_match:
@@ -267,6 +318,10 @@ def parse_file(path: Path) -> list[TypeDecl]:
             i = j + 1
             continue
 
+        if NONPUBLIC_TYPE_DECL.match(lines[i]):
+            i = skip_type_body(lines, i)
+            continue
+
         i += 1
 
     return types
@@ -328,11 +383,41 @@ def parse_members(body_lines: list[str], type_kind: str) -> list[Member]:
             i += 1
             continue
 
+        ix = INDEXER.match(line)
+        if ix:
+            doc = parse_doc_block(doc_lines)
+            members.append(Member(
+                kind="property",
+                name=f"this[{ix.group('params').strip()}]",
+                signature=f"{ix.group('type').strip()} this[{ix.group('params').strip()}]",
+                summary=clean_xml_refs(doc["summary"]),
+                is_static=False,
+            ))
+            i += 1
+            continue
+
+        bp = BLOCK_PROPERTY.match(line)
+        if bp and i + 1 < len(body_lines) and body_lines[i + 1].strip() == "{":
+            doc = parse_doc_block(doc_lines)
+            modifiers = bp.group("modifiers") or ""
+            rest = bp.group("rest").strip()
+            members.append(Member(
+                kind="property",
+                name=rest.split()[-1],
+                signature=(modifiers + rest).strip(),
+                summary=clean_xml_refs(doc["summary"]),
+                is_static="static" in modifiers,
+            ))
+            i += 1
+            continue
+
         mm = MEMBER_DECL.match(line)
         if mm:
             modifiers = mm.group("modifiers") or ""
             rest = mm.group("rest").strip()
-            terminator = mm.group("terminator")
+            # A method whose expression body continues on the next lines ends in ") =>" or
+            # ") => <start of expression>" (D-040); the signature stops at the ")".
+            terminator = re.sub(r'\s*=>[^;]*$', '', mm.group("terminator"))
 
             # Skip if this looks like a nested type
             if re.match(r'^(class|struct|enum|interface|record)\s', rest):
@@ -484,7 +569,7 @@ def render_type(t: TypeDecl) -> str:
         out.append("")
 
     # Positional-record parameters (documented via type-level <param> tags)
-    if t.kind == "record" and t.params:
+    if t.kind.startswith("record") and t.params:  # record and record struct (D-040)
         out.append("## Parameters")
         out.append("")
         for n, d in t.params:

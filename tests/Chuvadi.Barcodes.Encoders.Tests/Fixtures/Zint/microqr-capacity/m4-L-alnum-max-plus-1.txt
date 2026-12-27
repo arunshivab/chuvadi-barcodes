@@ -1,0 +1,6 @@
+# zint -b MICROQR --secure=1 --vers=4 --dump -d <data>
+data-hex: 334f323330434835553248372d3243474c32442a5232
+ecc: L
+version: 4
+charset: Latin1
+expect: refused

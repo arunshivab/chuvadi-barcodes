@@ -1,134 +1,224 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — Micro QR encoder
-
 using System;
 using System.Collections.Generic;
-using Chuvadi.Barcodes.Common;
-using Chuvadi.Barcodes.Encoders.Qr;
+using System.Threading;
+using Chuvadi.Barcodes.Encoders.QrFamily;
 
 namespace Chuvadi.Barcodes.Encoders;
 
-/// <summary>Encodes text as Micro QR symbols (M1–M4). Micro QR has no ECI, GS1 or structured append.</summary>
+/// <summary>Encodes data as Micro QR Code symbols (M1–M4). Micro QR has no ECI, FNC1 or structured append.</summary>
 public static class MicroQrEncoder
 {
-    private static readonly ReedSolomonEncoder Rs = new(GaloisField.QrCode256);
+    /// <summary>The most UTF-16 units any Micro QR symbol can carry (35 digits in M4-L).</summary>
+    internal const int MaxTextLength = 35;
 
-    /// <summary>Encodes <paramref name="text"/> into the smallest Micro QR symbol that fits.</summary>
-    /// <param name="text">The data.</param>
-    /// <param name="options">Options, or <see langword="null"/> for defaults.</param>
+    /// <summary>Encodes text.</summary>
+    /// <param name="text">The text, passed through exactly as given.</param>
+    /// <param name="options">Options, or <see langword="null"/> for <see cref="MicroQrEncodeOptions.Default"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The symbol.</returns>
-    /// <exception cref="BarcodeEncodingException">The data does not fit or contains unsupported characters.</exception>
-    public static QrSymbol Encode(string text, MicroQrEncodeOptions? options = null)
+    /// <exception cref="BarcodeEncodingException">The text can't be encoded as asked.</exception>
+    /// <exception cref="ArgumentException">An option is invalid.</exception>
+    public static MicroQrSymbol Encode(string text, MicroQrEncodeOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        MicroQrEncodeOptions opts = options ?? new MicroQrEncodeOptions();
-        if (opts.MinVersion is < 1 or > 4 || opts.MaxVersion is < 1 or > 4 || opts.MinVersion > opts.MaxVersion)
+        options ??= MicroQrEncodeOptions.Default;
+        (int min, int max) = Validate(options);
+        if (options.CharacterSet == QrCharacterSet.Utf8)
         {
-            throw new ArgumentException("Versions must satisfy 1 <= MinVersion <= MaxVersion <= 4.", nameof(options));
+            throw new ArgumentException("Micro QR has no ECI, so UTF-8 can't be declared.", nameof(options));
         }
 
-        if (opts.Mask is < 0 or > 3)
+        if (text.Length > MaxTextLength)
         {
-            throw new ArgumentException("Mask must be 0–3 or null.", nameof(options));
+            throw QrEncoder.TooLong();
         }
 
-        if (opts.ErrorCorrection == QrErrorCorrectionLevel.H)
-        {
-            throw new BarcodeEncodingException("Micro QR does not support error correction level H.");
-        }
-
-        QrCharacterSet characterSet = opts.CharacterSet == QrCharacterSet.Auto ? QrCharacterSet.Latin1 : opts.CharacterSet;
-        QrCharacter[] characters = QrTextAnalyzer.Analyze(text, characterSet, gs1: false);
-        bool kanjiAllowed = characterSet == QrCharacterSet.ShiftJis;
-
-        for (int version = opts.MinVersion; version <= opts.MaxVersion; version++)
-        {
-            int symbolNumber = QrTables.MicroSymbolNumber(version, opts.ErrorCorrection);
-            if (symbolNumber < 0)
-            {
-                continue;
-            }
-
-            int[] headers = new int[4];
-            for (int m = 0; m < 4; m++)
-            {
-                int cc = QrTables.MicroCharCountBits((QrMode)m, version);
-                bool allowed = cc > 0 && (m != (int)QrMode.Kanji || kanjiAllowed);
-                headers[m] = allowed ? version - 1 + cc : 0;
-            }
-
-            List<QrSegment>? segments = QrSegmenter.Segment(characters, headers);
-            if (segments is null)
-            {
-                continue;
-            }
-
-            int capacity = QrTables.MicroDataBitCount(symbolNumber);
-            int used = 0;
-            bool countsFit = true;
-            foreach (QrSegment s in segments)
-            {
-                int cc = QrTables.MicroCharCountBits(s.Mode, version);
-                if (s.CharacterCount >= 1 << cc)
-                {
-                    countsFit = false;
-                }
-
-                used += version - 1 + cc + s.DataBitLength;
-            }
-
-            if (!countsFit || used > capacity)
-            {
-                continue;
-            }
-
-            BitBuffer bits = new();
-            foreach (QrSegment s in segments)
-            {
-                bits.Append((int)s.Mode, version - 1);
-                bits.Append(s.CharacterCount, QrTables.MicroCharCountBits(s.Mode, version));
-                s.WriteData(bits);
-            }
-
-            bool[] allBits = Finish(bits, version, symbolNumber, capacity);
-            BitMatrix matrix = MicroQrMatrixBuilder.Build(version, symbolNumber, allBits, opts.Mask, out int mask);
-            return new QrSymbol(BarcodeFormat.MicroQrCode, version, opts.ErrorCorrection, mask, matrix, -1, 0);
-        }
-
-        throw new BarcodeEncodingException(
-            $"Data does not fit in a Micro QR symbol of versions M{opts.MinVersion}–M{opts.MaxVersion} at level {opts.ErrorCorrection}.");
+        cancellationToken.ThrowIfCancellationRequested();
+        QrCharacterSet charset = options.CharacterSet == QrCharacterSet.ShiftJis ? QrCharacterSet.ShiftJis : QrCharacterSet.Latin1;
+        (DataUnits units, _, bool kanji) = QrEncoder.TextUnits(text, charset, false);
+        return EncodeUnits(units, kanji, options, min, max, cancellationToken);
     }
 
-    private static bool[] Finish(BitBuffer bits, int version, int symbolNumber, int capacity)
+    /// <summary>Encodes bytes (byte mode is available in M3 and M4 only).</summary>
+    /// <param name="data">The bytes.</param>
+    /// <param name="options">Options, or <see langword="null"/> for <see cref="MicroQrEncodeOptions.Default"/>. <see cref="MicroQrEncodeOptions.CharacterSet"/> must be <see cref="QrCharacterSet.Auto"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The symbol.</returns>
+    /// <exception cref="BarcodeEncodingException">The data can't be encoded as asked.</exception>
+    /// <exception cref="ArgumentException">An option is invalid.</exception>
+    public static MicroQrSymbol Encode(ReadOnlySpan<byte> data, MicroQrEncodeOptions? options = null, CancellationToken cancellationToken = default)
     {
-        bits.Append(0, Math.Min(QrTables.MicroTerminatorBits(version), capacity - bits.Length));
-        int fullCodewordBits = capacity - (capacity % 8);
-        if (bits.Length < fullCodewordBits)
+        options ??= MicroQrEncodeOptions.Default;
+        (int min, int max) = Validate(options);
+        QrEncoder.RequireAutoCharset(options.CharacterSet);
+        if (data.Length > MaxTextLength)
         {
-            bits.Append(0, (8 - (bits.Length % 8)) % 8);
-            for (int pad = 0xEC; bits.Length < fullCodewordBits; pad ^= 0xEC ^ 0x11)
+            throw QrEncoder.TooLong();
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return EncodeUnits(DataUnits.FromBytes(data, false), false, options, min, max, cancellationToken);
+    }
+
+    /// <summary>Encodes explicit segments exactly as given. ECI segments are not allowed.</summary>
+    /// <param name="segments">The segments, in order.</param>
+    /// <param name="options">Options, or <see langword="null"/> for <see cref="MicroQrEncodeOptions.Default"/>. <see cref="MicroQrEncodeOptions.CharacterSet"/> must be <see cref="QrCharacterSet.Auto"/>.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The symbol.</returns>
+    /// <exception cref="BarcodeEncodingException">The segments can't be encoded as asked.</exception>
+    /// <exception cref="ArgumentException">An option or segment is invalid.</exception>
+    public static MicroQrSymbol Encode(IReadOnlyList<QrSegment> segments, MicroQrEncodeOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        options ??= MicroQrEncodeOptions.Default;
+        (int min, int max) = Validate(options);
+        QrEncoder.RequireAutoCharset(options.CharacterSet);
+        List<QrSegment> list = new(segments.Count);
+        for (int i = 0; i < segments.Count; i++)
+        {
+            QrSegment segment = segments[i] ?? throw new ArgumentException($"Segment {i} is null.", nameof(segments));
+            if (segment.Mode == QrSegmentMode.Eci)
             {
-                bits.Append(pad, 8);
+                throw new BarcodeEncodingException(BarcodeEncodingFailure.FeatureNotAllowed, i, "Micro QR has no ECI.");
+            }
+
+            list.Add(segment);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        bool modeBlocked = false;
+        for (int version = min; version <= max; version++)
+        {
+            int capacity = MicroQrFacts.DataBits(version, options.ErrorCorrection);
+            if (capacity < 0)
+            {
+                continue;
+            }
+
+            int bits = 0;
+            bool fits = true;
+            foreach (QrSegment segment in list)
+            {
+                int segmentBits = QrBitStream.MicroSegmentBits(segment, version);
+                if (segmentBits < 0)
+                {
+                    fits = false;
+                    modeBlocked = true;
+                    break;
+                }
+
+                bits += segmentBits;
+            }
+
+            if (fits && bits <= capacity)
+            {
+                return Assemble(list, version, options, cancellationToken);
             }
         }
 
-        bits.Append(0, capacity - bits.Length);
+        throw modeBlocked && max < 3
+            ? new BarcodeEncodingException(BarcodeEncodingFailure.ModeNotAllowed, -1, "The versions allowed don't offer a mode the segments use.")
+            : QrEncoder.TooLong();
+    }
 
-        byte[] data = bits.ToBytes(); // a final 4-bit codeword becomes nibble << 4
-        byte[] ecc = Rs.Encode(data, QrTables.MicroEccCount(symbolNumber));
-
-        bool[] result = new bool[capacity + (ecc.Length * 8)];
-        for (int i = 0; i < capacity; i++)
+    private static MicroQrSymbol EncodeUnits(DataUnits units, bool kanji, MicroQrEncodeOptions options, int min, int max, CancellationToken cancellationToken)
+    {
+        bool modeBlocked = false;
+        for (int version = min; version <= max; version++)
         {
-            result[i] = bits[i];
+            int capacity = MicroQrFacts.DataBits(version, options.ErrorCorrection);
+            if (capacity < 0)
+            {
+                continue;
+            }
+
+            SegmentCosts costs = MicroQrFacts.Costs(version);
+            if (!kanji)
+            {
+                costs = costs with { Kanji = -1 };
+            }
+
+            (List<UnitRun> runs, int bits) = Segmenter.Plan(units, costs);
+            if (bits >= int.MaxValue / 2)
+            {
+                modeBlocked = true;
+                continue;
+            }
+
+            if (bits <= capacity)
+            {
+                List<QrSegment> segments = QrBitStream.ToSegments(units, runs);
+                if (SegmentsFit(segments, version))
+                {
+                    return Assemble(segments, version, options, cancellationToken);
+                }
+            }
         }
 
-        for (int i = 0; i < ecc.Length * 8; i++)
+        throw modeBlocked && max < 3
+            ? new BarcodeEncodingException(BarcodeEncodingFailure.ModeNotAllowed, -1, "The versions allowed can't carry these characters (byte and Kanji modes need M3 or M4).")
+            : QrEncoder.TooLong();
+    }
+
+    private static bool SegmentsFit(List<QrSegment> segments, int version)
+    {
+        foreach (QrSegment segment in segments)
         {
-            result[capacity + i] = ((ecc[i >> 3] >> (7 - (i & 7))) & 1) != 0;
+            if (QrBitStream.MicroSegmentBits(segment, version) < 0)
+            {
+                return false;
+            }
         }
 
-        return result;
+        return true;
+    }
+
+    private static MicroQrSymbol Assemble(List<QrSegment> segments, int version, MicroQrEncodeOptions options, CancellationToken cancellationToken)
+    {
+        BitSink stream = new();
+        foreach (QrSegment segment in segments)
+        {
+            QrBitStream.WriteMicroSegment(stream, segment, version);
+        }
+
+        (BitMatrix matrix, int mask) = MicroQrAssembler.Build(stream, version, options.ErrorCorrection, options.Mask, cancellationToken);
+        return new MicroQrSymbol(matrix, version, options.ErrorCorrection, mask, QrSymbol.Freeze(segments));
+    }
+
+    private static (int Min, int Max) Validate(MicroQrEncodeOptions options)
+    {
+        if (!Enum.IsDefined(options.ErrorCorrection))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.ErrorCorrection, "Unknown error-correction level.");
+        }
+
+        if (!Enum.IsDefined(options.CharacterSet))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.CharacterSet, "Unknown character set.");
+        }
+
+        QrEncoder.RequireMask(options.Mask, 4);
+        bool detectionOnly = options.ErrorCorrection == MicroQrErrorCorrectionLevel.DetectionOnly;
+        if (options.Version is int version)
+        {
+            if (version < 1 || version > 4)
+            {
+                throw new ArgumentOutOfRangeException(nameof(options), version, "Version must be 1 to 4 (M1–M4).");
+            }
+
+            if ((version == 1) != detectionOnly)
+            {
+                throw new ArgumentException("M1 offers DetectionOnly only, and DetectionOnly exists only in M1.", nameof(options));
+            }
+
+            if (MicroQrFacts.DataBits(version, options.ErrorCorrection) < 0)
+            {
+                throw new ArgumentException($"M{version} does not offer level {options.ErrorCorrection}.", nameof(options));
+            }
+
+            return (version, version);
+        }
+
+        return detectionOnly ? (1, 1) : (2, 4);
     }
 }

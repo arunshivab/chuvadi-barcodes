@@ -3,8 +3,12 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Rendering</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Rendering</RootNamespace>
-    <Description>Renders encoded barcodes to SVG (vector) and PNG (exact integer module size).</Description>
+    <Description>Renders QR Code and Micro QR symbols to SVG (vector), PNG (exact integer module size) and greyscale rasters.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Rendering.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chuvadi.Barcodes\Chuvadi.Barcodes.csproj" />

@@ -2,21 +2,13 @@
 
 **Class** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-An encoded QR-family symbol: its module grid plus the parameters chosen.
+An encoded QR Code Model 2 symbol.
 
 ```csharp
-public sealed class QrSymbol
+public sealed class QrSymbol : MatrixSymbol
 ```
 
 ## Properties
-
-### `Format`
-
-```csharp
-BarcodeFormat Format
-```
-
-`BarcodeFormat.QrCode` or `BarcodeFormat.MicroQrCode`.
 
 ### `Version`
 
@@ -24,7 +16,7 @@ BarcodeFormat Format
 int Version
 ```
 
-Symbol version: 1–40 for QR Code, 1–4 (M1–M4) for Micro QR.
+Gets the version (1–40); the symbol is 4 × version + 17 modules square.
 
 ### `ErrorCorrection`
 
@@ -32,7 +24,7 @@ Symbol version: 1–40 for QR Code, 1–4 (M1–M4) for Micro QR.
 QrErrorCorrectionLevel ErrorCorrection
 ```
 
-Error correction level used.
+Gets the error-correction level encoded.
 
 ### `Mask`
 
@@ -40,39 +32,23 @@ Error correction level used.
 int Mask
 ```
 
-Mask pattern applied (0–7 for QR Code, 0–3 for Micro QR).
+Gets the mask pattern used (0–7).
 
-### `Matrix`
-
-```csharp
-BitMatrix Matrix
-```
-
-The modules, without quiet zone.
-
-### `QuietZone`
+### `Segments`
 
 ```csharp
-int QuietZone => Format == BarcodeFormat.MicroQrCode ? 2 : 4
+IReadOnlyList<QrSegment> Segments
 ```
 
-Quiet zone width in modules required around the symbol: 4 for QR Code, 2 for Micro QR.
+Gets the data segments actually encoded, in order (ECI segments included; structured-append and FNC1 headers are not segments).
 
-### `StructuredAppendIndex`
+### `StructuredAppend`
 
 ```csharp
-int StructuredAppendIndex
+QrStructuredAppendInfo? StructuredAppend
 ```
 
-Zero-based position within a structured-append sequence, or -1 when not part of one.
-
-### `StructuredAppendCount`
-
-```csharp
-int StructuredAppendCount
-```
-
-Number of symbols in the structured-append sequence, or 0 when not part of one.
+Gets the structured-append header, or `null` for a standalone symbol.
 
 ---
 

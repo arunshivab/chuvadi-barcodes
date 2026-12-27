@@ -3,11 +3,17 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Imaging</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Imaging</RootNamespace>
-    <Description>Pure managed image readers and writers used by Chuvadi Barcodes: PNG, JPEG, BMP, GIF, TIFF and PNM. Independent of barcode logic.</Description>
+    <Description>Pure managed PNG and JPEG readers (and the PNG writer used by rendering) for Chuvadi Barcodes. Written from the W3C PNG specification and ITU-T T.81/T.871.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Imaging.Tests" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Rendering" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Rendering.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes\Chuvadi.Barcodes.csproj" />
   </ItemGroup>
 
 </Project>

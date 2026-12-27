@@ -25,16 +25,16 @@
     <!-- Each project opts in via <AllowUnsafeBlocks>true</AllowUnsafeBlocks> -->
 
     <!-- Package metadata shared across all src projects -->
-    <Authors>Chuvadi Contributors</Authors>
+    <Authors>Arun</Authors>
     <Company>Chuvadi</Company>
     <Product>Chuvadi Barcodes</Product>
-    <Copyright>Copyright © 2026 Chuvadi Contributors</Copyright>
+    <Copyright>Copyright © 2026 Arun</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/arunshivab/chuvadi-barcodes</PackageProjectUrl>
     <RepositoryUrl>https://github.com/arunshivab/chuvadi-barcodes</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>barcode;qrcode;qr;datamatrix;pdf417;aztec;maxicode;code128;ean;upc;gs1;barcode-reader;barcode-generator;dotnet;csharp</PackageTags>
+    <PackageTags>barcode;qrcode;qr;micro-qr;barcode-reader;barcode-generator;png;jpeg;dotnet;csharp</PackageTags>
 
     <!-- Deterministic builds -->
     <Deterministic>true</Deterministic>
@@ -53,6 +53,13 @@
     <!-- Source Link: maps compiled code back to GitHub source -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <!-- Shipped libraries (src/): trimming and NativeAOT analyzers on from the start (owner review
+       A1-3); with TreatWarningsAsErrors any trim or AOT warning breaks the build. -->
+  <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('\', '/').Contains('/src/'))">
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <!-- Version: controlled by build, not hardcoded here.
