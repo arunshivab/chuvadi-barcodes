@@ -1,35 +1,47 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — encoders
-
 using System;
 
 namespace Chuvadi.Barcodes.Encoders;
 
-/// <summary>
-/// Thrown when data cannot be encoded: it is too long for the allowed symbol sizes, or it
-/// contains characters the symbology or chosen character set cannot represent.
-/// </summary>
+/// <summary>Thrown when data cannot be encoded as asked.</summary>
 public sealed class BarcodeEncodingException : Exception
 {
-    /// <summary>Creates the exception with a default message.</summary>
+    /// <summary>Initialises a new instance with a default message.</summary>
     public BarcodeEncodingException()
-        : base("The data cannot be encoded.")
+        : this("The data could not be encoded.")
     {
     }
 
-    /// <summary>Creates the exception with a message.</summary>
-    /// <param name="message">What went wrong.</param>
+    /// <summary>Initialises a new instance with a message.</summary>
+    /// <param name="message">The message.</param>
     public BarcodeEncodingException(string message)
         : base(message)
     {
+        Position = -1;
     }
 
-    /// <summary>Creates the exception with a message and an inner exception.</summary>
-    /// <param name="message">What went wrong.</param>
-    /// <param name="innerException">The underlying cause.</param>
+    /// <summary>Initialises a new instance with a message and an inner exception.</summary>
+    /// <param name="message">The message.</param>
+    /// <param name="innerException">The inner exception.</param>
     public BarcodeEncodingException(string message, Exception innerException)
         : base(message, innerException)
     {
+        Position = -1;
     }
+
+    /// <summary>Initialises a new instance with a reason and a position.</summary>
+    /// <param name="reason">Why encoding failed.</param>
+    /// <param name="position">The UTF-16 index, byte index or segment index concerned, or -1.</param>
+    /// <param name="message">The message.</param>
+    public BarcodeEncodingException(BarcodeEncodingFailure reason, int position, string message)
+        : base(message)
+    {
+        Reason = reason;
+        Position = position;
+    }
+
+    /// <summary>Gets why encoding failed.</summary>
+    public BarcodeEncodingFailure Reason { get; }
+
+    /// <summary>Gets the UTF-16 index (text), byte index (bytes) or segment index (segments) concerned, or -1 when no single position applies.</summary>
+    public int Position { get; }
 }

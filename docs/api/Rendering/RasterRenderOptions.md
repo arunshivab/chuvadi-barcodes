@@ -1,14 +1,24 @@
 # RasterRenderOptions
 
-**Class** in `Chuvadi.Barcodes.Rendering` (Rendering)
+**Record** in `Chuvadi.Barcodes.Rendering` (Rendering)
 
-Options for `RasterRenderer` and `PngRenderer`.
+Options for `RasterRenderer`. Immutable.
 
 ```csharp
-public sealed class RasterRenderOptions
+public sealed record RasterRenderOptions
 ```
 
 ## Properties
+
+### `Default`
+
+__static__
+
+```csharp
+static RasterRenderOptions Default
+```
+
+Gets the default options.
 
 ### `ModuleSize`
 
@@ -16,23 +26,23 @@ public sealed class RasterRenderOptions
 int ModuleSize
 ```
 
-Pixels per module (an exact integer, so no blurry scaling). Default 4.
+Gets the size of one module in pixels. Default 4.
 
 ### `QuietZone`
 
 ```csharp
-int QuietZone
+int? QuietZone
 ```
 
-Quiet zone in modules on every side. Default 4 (QR Code); use 2 for Micro QR.
+Gets the quiet zone in modules (0–64), or `null` for the symbol's own.
 
-### `Dpi`
+### `Limits`
 
 ```csharp
-int Dpi
+RenderLimits Limits
 ```
 
-Resolution recorded in the PNG file, or 0 to omit it. Default 0.
+Gets the safety limits. Default `RenderLimits.Default`.
 
 ---
 

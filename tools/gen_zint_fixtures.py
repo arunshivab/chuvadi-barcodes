@@ -1,217 +1,292 @@
 #!/usr/bin/env python3
-"""
-Generate golden encoder fixtures with Zint (https://zint.org.uk, BSD-3-Clause).
+"""Generate Zint golden fixtures for the Chuvadi.Barcodes encoder tests.
 
-Zint is a TEST ORACLE ONLY. It is never referenced by, linked into, or shipped with any
-Chuvadi.Barcodes package. The fixtures it produces are committed so CI does not need Zint.
+Zint is used strictly as a black box (D-016, D-427, D-431 B-73): this script only runs the
+`zint` command line and records what it prints. No table, capacity or formula is built in:
+every capacity is found by asking Zint (binary search on the input length, using Zint's exit
+status), so the fixtures cannot inherit an error from our own understanding of the format.
 
-Usage (requires the `zint` command on PATH; fixtures were generated with Zint 2.13.0):
-    python3 tools/gen_zint_fixtures.py
+Requires Zint 2.13.0 on PATH. Output: text fixtures under
+tests/Chuvadi.Barcodes.Encoders.Tests/Fixtures/Zint/<set>/, one file per case. The 131 files
+directly under qr/ and microqr/ are the original set and are never rewritten by this script.
 
-Output: tests/Chuvadi.Barcodes.Encoders.Tests/Fixtures/Zint/<symbology>/<case>.txt
-
-Fixture format (UTF-8, LF):
-    # comment lines (the exact zint command)
-    key: value            (data-hex = zint input; input-hex = Chuvadi input when it
-                           differs, e.g. GS1; ecc, version, mask, charset, eci, gs1,
-                           sa-index, sa-count, sa-parity, sa-full-hex)
-    matrix:
-    0101...               one line per row, 1 = dark
+Usage:  python3 tools/gen_zint_fixtures.py [--only SET]
+Sets:   qr-capacity, microqr-capacity, qr-mixed, qr-eci, qr-gs1, qr-sa, microqr-mixed
 """
 
-from __future__ import annotations
-
-import shutil
+import argparse
+import os
+import random
 import subprocess
 import sys
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-OUT = REPO / "tests" / "Chuvadi.Barcodes.Encoders.Tests" / "Fixtures" / "Zint"
-
-LEVELS = "LMQH"
-ECC_PER_BLOCK = [
-    [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-    [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
-    [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-    [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-]
-BLOCKS = [
-    [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
-    [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
-    [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
-    [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
-]
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                    "tests", "Chuvadi.Barcodes.Encoders.Tests", "Fixtures", "Zint")
+ZINT_VERSION = "2.13.0"
+QR_LEVELS = "LMQH"
+MICRO_LEVELS = {1: "L", 2: "LM", 3: "LM", 4: "LMQ"}
+ALNUM = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 
 
-def raw_modules(v: int) -> int:
-    r = (16 * v + 128) * v + 64
-    if v >= 2:
-        n = v // 7 + 2
-        r -= (25 * n - 10) * n - 55
-        if v >= 7:
-            r -= 36
-    return r
+class Refused(Exception):
+    """Zint rejected the input (non-zero exit)."""
 
 
-def data_codewords(v: int, lvl: int) -> int:
-    return raw_modules(v) // 8 - ECC_PER_BLOCK[lvl][v] * BLOCKS[lvl][v]
+def run_zint(symbology, data, options):
+    command = ["zint", "-b", symbology, "--dump"] + options + ["-d", data]
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode != 0:
+        raise Refused(result.stderr.decode("utf-8", "replace").strip())
+    rows = [line.replace(" ", "") for line in result.stdout.decode("ascii").strip().split("\n")]
+    size = len(rows)
+    return ["".join(f"{int(h, 16):04b}" for h in row)[:size] for row in rows]
 
 
-def run_zint(args: list[str], data: str) -> list[str]:
-    cmd = ["zint", *args, "--dump", "-d", data]
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    if res.returncode != 0:
-        raise RuntimeError(f"zint failed: {' '.join(cmd)}\n{res.stderr}")
-    rows = [line.replace(" ", "") for line in res.stdout.splitlines() if line.strip()]
-    size = len(rows)  # QR and Micro QR are square
+def kanji_pool():
+    # Characters whose code page 932 form is a double-byte code in the Kanji-mode ranges.
+    pool = []
+    for code in list(range(0x889F, 0x88FD)) + list(range(0x8940, 0x897F)):
+        try:
+            pool.append(bytes([code >> 8, code & 0xFF]).decode("cp932"))
+        except UnicodeDecodeError:
+            pass
+    return pool
+
+
+KANJI = kanji_pool()
+
+
+def sample(mode, length, rng):
+    if mode == "numeric":
+        return "".join(rng.choice("0123456789") for _ in range(length))
+    if mode == "alnum":
+        return "".join(rng.choice(ALNUM) for _ in range(length))
+    if mode == "byte":
+        return "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(length))
+    return "".join(rng.choice(KANJI) for _ in range(length))
+
+
+def charset_of(mode):
+    return "ShiftJis" if mode == "kanji" else "Latin1"
+
+
+def write(folder, name, header, rows):
+    path = os.path.join(ROOT, folder)
+    os.makedirs(path, exist_ok=True)
+    lines = [f"# {header['command']}"]
+    for key in ("data-hex", "input-hex", "ecc", "version", "mask", "charset", "eci", "gs1",
+                "sa-index", "sa-count", "sa-parity", "sa-full-hex", "expect"):
+        if key in header:
+            lines.append(f"{key}: {header[key]}")
+    if rows is not None:
+        lines.append("matrix:")
+        lines.extend(rows)
+    with open(os.path.join(path, name + ".txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def describe(symbology, options):
+    return " ".join(["zint", "-b", symbology] + options + ["--dump", "-d", "<data>"])
+
+
+def largest_accepted(symbology, mode, options, rng, upper):
+    """Largest input length Zint accepts with the given options (binary search)."""
+    text = sample(mode, upper, rng)
+    low, high = 0, upper
+    while low < high:
+        middle = (low + high + 1) // 2
+        try:
+            run_zint(symbology, text[:middle], options)
+            low = middle
+        except Refused:
+            high = middle - 1
+    return text, low
+
+
+def qr_capacity():
+    count = 0
+    for level_index, level in enumerate(QR_LEVELS):
+        for mode in ("numeric", "alnum", "byte", "kanji"):
+            for version in range(1, 41):
+                rng = random.Random(f"qr-{version}-{level}-{mode}")
+                fixed = [f"--secure={level_index + 1}", f"--vers={version}"]
+                text, best = largest_accepted("QRCODE", mode, fixed, rng, 7200 if mode == "numeric" else 3000)
+                data = text[:best]
+                rows = run_zint("QRCODE", data, fixed)
+                header = {"command": describe("QRCODE", fixed), "data-hex": data.encode("utf-8").hex(),
+                          "ecc": level, "version": version, "charset": charset_of(mode)}
+                write("qr-capacity", f"v{version:02d}-{level}-{mode}-max", header, rows)
+                more = text[:best + 1]
+                auto = [f"--secure={level_index + 1}"]
+                header = {"command": describe("QRCODE", auto), "data-hex": more.encode("utf-8").hex(),
+                          "ecc": level, "charset": charset_of(mode)}
+                try:
+                    write("qr-capacity", f"v{version:02d}-{level}-{mode}-max-plus-1", header, run_zint("QRCODE", more, auto))
+                except Refused:
+                    header["expect"] = "refused"
+                    write("qr-capacity", f"v{version:02d}-{level}-{mode}-max-plus-1", header, None)
+                count += 2
+    return count
+
+
+def microqr_capacity():
+    count = 0
+    for version in range(1, 5):
+        for level in MICRO_LEVELS[version]:
+            modes = ["numeric"] + (["alnum"] if version >= 2 else []) + (["byte", "kanji"] if version >= 3 else [])
+            for mode in modes:
+                rng = random.Random(f"mq-{version}-{level}-{mode}")
+                fixed = [f"--secure={'LMQ'.index(level) + 1}", f"--vers={version}"]
+                text, best = largest_accepted("MICROQR", mode, fixed, rng, 40)
+                data = text[:best]
+                header = {"command": describe("MICROQR", fixed), "data-hex": data.encode("utf-8").hex(),
+                          "ecc": level, "version": version, "charset": charset_of(mode)}
+                write("microqr-capacity", f"m{version}-{level}-{mode}-max", header, run_zint("MICROQR", data, fixed))
+                more = text[:best + 1]
+                header = {"command": describe("MICROQR", fixed), "data-hex": more.encode("utf-8").hex(),
+                          "ecc": level, "version": version, "charset": charset_of(mode), "expect": "refused"}
+                try:
+                    run_zint("MICROQR", more, fixed)
+                    raise SystemExit(f"Zint accepted max+1 for M{version}-{level} {mode}")
+                except Refused:
+                    write("microqr-capacity", f"m{version}-{level}-{mode}-max-plus-1", header, None)
+                count += 2
+    return count
+
+
+def qr_mixed():
+    # Mixed-mode data probes segmentation and its tie-breaks (Rule 5 U-1); automatic version and mask.
+    count = 0
+    rng = random.Random("qr-mixed")
+    pieces = ["numeric", "alnum", "byte"]
+    for case in range(200):
+        parts = [sample(rng.choice(pieces), rng.randint(1, 24), rng) for _ in range(rng.randint(2, 6))]
+        data = "".join(parts)
+        level = rng.choice(QR_LEVELS)
+        options = [f"--secure={QR_LEVELS.index(level) + 1}"]
+        header = {"command": describe("QRCODE", options), "data-hex": data.encode("utf-8").hex(),
+                  "ecc": level, "charset": "Latin1"}
+        write("qr-mixed", f"mixed-{case:03d}", header, run_zint("QRCODE", data, options))
+        count += 1
+    return count
+
+
+def microqr_mixed():
+    count = 0
+    rng = random.Random("microqr-mixed")
+    for case in range(60):
+        data = "".join(sample(rng.choice(["numeric", "alnum", "byte"]), rng.randint(1, 6), rng) for _ in range(rng.randint(1, 3)))
+        level = rng.choice("LM")
+        options = [f"--secure={'LMQ'.index(level) + 1}"]
+        try:
+            rows = run_zint("MICROQR", data, options)
+        except Refused:
+            continue
+        header = {"command": describe("MICROQR", options), "data-hex": data.encode("utf-8").hex(),
+                  "ecc": level, "charset": "Latin1"}
+        write("microqr-mixed", f"mixed-{case:03d}", header, rows)
+        count += 1
+    return count
+
+
+def qr_eci():
+    count = 0
+    cases = [(3, "Café ÄÖÜ"), (20, "ｱｲｳ漢字ABC"), (26, "தமிழ் Ελληνικά"), (899, "binary\x01\x02"),
+             (1000, "user-defined"), (100000, "six-digit ECI")]
+    for eci, text in cases:
+        for level_index, level in enumerate("LM"):
+            options = [f"--secure={level_index + 1}", f"--eci={eci}"]
+            header = {"command": describe("QRCODE", options), "data-hex": text.encode("utf-8").hex(),
+                      "ecc": level, "eci": eci, "charset": "Eci"}
+            write("qr-eci", f"eci{eci}-{level}", header, run_zint("QRCODE", text, options))
+            count += 1
+    return count
+
+
+def qr_gs1():
+    count = 0
+    elements = ["[01]09501101530003[17]251231[10]ABC123", "[01]09501101530003[21]XYZ%42[30]12",
+                "[8004]1234567890ABC[3103]000150", "[00]106141412345678908"]
+    for case, element in enumerate(elements):
+        for level_index, level in enumerate("LMQ"):
+            options = [f"--secure={level_index + 1}", "--gs1"]
+            rows = run_zint("QRCODE", element, options)
+            header = {"command": describe("QRCODE", options), "data-hex": element.encode("utf-8").hex(),
+                      "input-hex": gs1_input(element).encode("utf-8").hex(), "ecc": level, "charset": "Latin1", "gs1": 1}
+            write("qr-gs1", f"gs1-{case}-{level}", header, rows)
+            count += 1
+    # GS1 with ECI 26 (Zint warns that GS1 doesn't support ECI, but encodes it): settles the
+    # order of the ECI and FNC1 headers (Rule 5 U-8).
+    for case, element in enumerate(elements[:2]):
+        options = ["--secure=2", "--gs1", "--eci=26"]
+        rows = run_zint("QRCODE", element, options)
+        header = {"command": describe("QRCODE", options), "data-hex": element.encode("utf-8").hex(),
+                  "input-hex": gs1_input(element).encode("utf-8").hex(), "ecc": "M", "charset": "Utf8", "gs1": 1}
+        write("qr-gs1", f"gs1-eci26-{case}", header, rows)
+        count += 1
+    return count
+
+
+VARIABLE_AIS = {"10", "17x", "21", "30", "8004", "3103x"}
+
+
+def gs1_input(element):
+    # "[AI]data..." -> AI digits + data, with U+001D after variable-length elements that are not last.
+    # Fixed-length AIs used above: 00, 01, 17, 3103. Variable-length: 10, 21, 30, 8004.
+    fixed = {"00", "01", "17", "3103"}
     out = []
-    for r in rows:
-        bits = bin(int(r, 16))[2:].zfill(len(r) * 4)
-        out.append(bits[:size])
-    return out
+    parts = element[1:].split("[")
+    for index, part in enumerate(parts):
+        ai, data = part.split("]")
+        out.append(ai + data)
+        if ai not in fixed and index < len(parts) - 1:
+            out.append("\x1d")
+    return "".join(out)
 
 
-def write_case(sym: str, name: str, zint_args: list[str], data: str, meta: dict[str, str]) -> None:
-    matrix = run_zint(zint_args, data)
-    d = OUT / sym
-    d.mkdir(parents=True, exist_ok=True)
-    lines = [f"# zint {' '.join(zint_args)} --dump -d <data>"]
-    lines.append(f"data-hex: {data.encode('utf-8').hex()}")
-    for k, v in meta.items():
-        if k == "input-hex":
-            v = v.encode("utf-8").hex()
-        lines.append(f"{k}: {v}")
-    lines.append("matrix:")
-    lines.extend(matrix)
-    (d / f"{name}.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+def qr_sa():
+    count = 0
+    sets = [("Latin1", ["Chuvadi structured ", "append set: part two ", "and the final part 0123456789"], []),
+            ("Utf8", ["தமிழ் உரை ", "ஒன்று இரண்டு"], ["--eci=26"]),
+            ("ShiftJis", ["漢字テキスト", "その二ABC123"], [])]
+    for name, parts, extra in sets:
+        full = "".join(parts)
+        if name == "ShiftJis":
+            message = full.encode("cp932")
+        else:
+            message = full.encode("latin-1" if name == "Latin1" else "utf-8")
+        parity = 0
+        for b in message:
+            parity ^= b
+        for index, part in enumerate(parts):
+            for level_index, level in enumerate("LM"):
+                options = [f"--secure={level_index + 1}", f"--structapp={index + 1},{len(parts)},{parity}"] + extra
+                header = {"command": describe("QRCODE", options), "data-hex": part.encode("utf-8").hex(),
+                          "ecc": level, "charset": name, "sa-index": index, "sa-count": len(parts),
+                          "sa-parity": parity, "sa-full-hex": full.encode("utf-8").hex()}
+                if extra:
+                    header["eci"] = 26
+                write("qr-sa", f"{name.lower()}-{index + 1}of{len(parts)}-{level}", header, run_zint("QRCODE", part, options))
+                count += 1
+    return count
 
 
-def qr_cases() -> None:
-    alpha = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    # One case per version, cycling level and mask, byte data filling ~75% of capacity.
-    for v in range(1, 41):
-        lvl = (v - 1) % 4
-        mask = (v - 1) % 8
-        header = 4 + (8 if v <= 9 else 16)
-        n = max(1, (data_codewords(v, lvl) * 8 - header) // 8 * 3 // 4)
-        data = "".join("abcdefghijklmnopqrstuvwxyz"[(i * 7) % 26] for i in range(n))
-        write_case("qr", f"v{v:02d}-{LEVELS[lvl]}-m{mask}-byte",
-                   ["-b", "QRCODE", f"--secure={lvl + 1}", f"--vers={v}", f"--mask={mask}"], data,
-                   {"ecc": LEVELS[lvl], "version": str(v), "mask": str(mask), "charset": "Latin1"})
-
-    # Mode and feature cases: automatic version, fixed mask.
-    cases = [
-        ("numeric", "01234567890123456789012345678901234567", "M", 2, {}),
-        ("alphanumeric", "HELLO WORLD $%*+-./: 0123456789 " + alpha, "Q", 3, {}),
-        ("hello-world-1m", "HELLO WORLD", "M", 0, {}),
-        ("mixed-modes", "ABC12345678901234567890def ghi 9876543210 XYZ", "L", 5, {}),
-        ("latin1", "Grüße aus Pune — Ä Ö Ü ß é".replace("—", "-"), "M", 1, {}),
-        ("long-numeric-v10", "7" * 400, "H", 6, {}),
-        ("long-alnum-v27", ("CHUVADI BARCODES " * 60)[:1000], "L", 4, {}),
-    ]
-    for name, data, lvl, mask, extra in cases:
-        li = LEVELS.index(lvl)
-        write_case("qr", name, ["-b", "QRCODE", f"--secure={li + 1}", f"--mask={mask}"], data,
-                   {"ecc": lvl, "mask": str(mask), "charset": "Latin1", **extra})
-
-    # UTF-8 with ECI 26.
-    write_case("qr", "utf8-eci26", ["-b", "QRCODE", "--secure=2", "--mask=3", "--eci=26"],
-               "நன்றி — தமிழ் 😀", {"ecc": "M", "mask": "3", "charset": "Utf8", "eci": "26"})
-
-    # Shift JIS / Kanji mode.
-    write_case("qr", "kanji", ["-b", "QRCODE", "--secure=2", "--mask=2"], "漢字テスト１２３",
-               {"ecc": "M", "mask": "2", "charset": "ShiftJis"})
-    write_case("qr", "kanji-mixed", ["-b", "QRCODE", "--secure=1", "--mask=7"], "点茗ABC123漢字",
-               {"ecc": "L", "mask": "7", "charset": "ShiftJis"})
-
-    # GS1 QR (FNC1 first position). Our input uses GS (U+001D) after variable-length AIs.
-    write_case("qr", "gs1", ["-b", "QRCODE", "--secure=2", "--mask=1", "--gs1"],
-               "[01]09501101530003[17]251231[10]ABC123[21]XYZ%42",
-               {"ecc": "M", "mask": "1", "charset": "Latin1", "gs1": "1",
-                 "input-hex": "010950110153000317251231" "10ABC123" "\x1d" "21XYZ%42"})
-
-    # Structured append: 3 parts, parity supplied as the ID.
-    full = "Chuvadi Barcodes structured append test 0123456789"
-    parts = split_even(full, 3)
-    parity = 0
-    for b in full.encode("latin-1"):
-        parity ^= b
-    for i, part in enumerate(parts):
-        write_case("qr", f"structured-append-{i + 1}of3",
-                   ["-b", "QRCODE", "--secure=2", "--mask=4", f"--structapp={i + 1},3,{parity}"], part,
-                   {"ecc": "M", "mask": "4", "charset": "Latin1", "sa-index": str(i), "sa-count": "3",
-                    "sa-parity": str(parity), "sa-full-hex": full.encode("utf-8").hex()})
+SETS = {"qr-capacity": qr_capacity, "microqr-capacity": microqr_capacity, "qr-mixed": qr_mixed,
+        "microqr-mixed": microqr_mixed, "qr-eci": qr_eci, "qr-gs1": qr_gs1, "qr-sa": qr_sa}
 
 
-def qr_auto_mask_cases() -> None:
-    # Automatic mask selection must match Zint's choice (ISO penalty rules).
-    import random
-    rnd = random.Random(20260925)
-    samples = ["HELLO WORLD", "Chuvadi", "https://github.com/arunshivab/chuvadi-barcodes", "0123456789"]
-    alphabet = "abcdefghijklmnopqrstuvwxyz0123456789 "
-    samples += ["".join(rnd.choice(alphabet) for _ in range(rnd.randint(1, 300))) for _ in range(28)]
-    for i, data in enumerate(samples):
-        lvl = i % 4
-        write_case("qr", f"auto-mask-{i:02d}", ["-b", "QRCODE", f"--secure={lvl + 1}"], data,
-                   {"ecc": LEVELS[lvl], "mask": "auto", "charset": "Latin1"})
-
-
-def split_even(text: str, count: int) -> list[str]:
-    base, extra = divmod(len(text), count)
-    parts, start = [], 0
-    for i in range(count):
-        n = base + (1 if i < extra else 0)
-        parts.append(text[start:start + n])
-        start += n
-    return parts
-
-
-def microqr_cases() -> None:
-    combos = [(1, "L"), (2, "L"), (2, "M"), (3, "L"), (3, "M"), (4, "L"), (4, "M"), (4, "Q")]
-    datas = {1: "12345", 2: "AB12", 3: "Pune 1", 4: "Pune 42"}
-    for v, lvl in combos:
-        for mask in range(4):
-            li = LEVELS.index(lvl)
-            write_case("microqr", f"m{v}-{lvl}-m{mask}",
-                       ["-b", "MICROQR", f"--secure={li + 1}", f"--vers={v}", f"--mask={mask}"], datas[v],
-                       {"ecc": lvl, "version": str(v), "mask": str(mask), "charset": "Latin1"})
-    for name, data, lvl in [("auto-numeric", "0123456789012345678901234567890123", "L"),
-                            ("auto-alnum", "HELLO MICRO QR", "M"),
-                            ("auto-byte", "abc", "L"),
-                            ("capacity-m4-l-numeric", "1" * 35, "L")]:
-        li = LEVELS.index(lvl)
-        write_case("microqr", name, ["-b", "MICROQR", f"--secure={li + 1}", "--mask=0"], data,
-                   {"ecc": lvl, "mask": "0", "charset": "Latin1"})
-    write_case("microqr", "kanji", ["-b", "MICROQR", "--secure=1", "--mask=1"], "漢字",
-               {"ecc": "L", "mask": "1", "charset": "ShiftJis"})
-
-
-def microqr_auto_mask_cases() -> None:
-    samples = [("12345", "L"), ("AB12", "M"), ("Pune 1", "L"), ("Pune 42", "Q"), ("HELLO MICRO QR", "M"),
-               ("abc", "L"), ("99999999", "M"), ("MQR", "L")]
-    for i, (data, lvl) in enumerate(samples):
-        li = LEVELS.index(lvl)
-        write_case("microqr", f"auto-mask-{i:02d}", ["-b", "MICROQR", f"--secure={li + 1}"], data,
-                   {"ecc": lvl, "mask": "auto", "charset": "Latin1"})
-
-
-def main() -> int:
-    if shutil.which("zint") is None:
-        print("error: zint not found on PATH", file=sys.stderr)
-        return 1
-    # Remove old fixture folders but keep OUT/README.md.
-    for sub in ("qr", "microqr"):
-        if (OUT / sub).exists():
-            shutil.rmtree(OUT / sub)
-    qr_cases()
-    qr_auto_mask_cases()
-    microqr_cases()
-    microqr_auto_mask_cases()
-    count = sum(1 for _ in OUT.rglob("*.txt"))
-    print(f"Wrote {count} fixtures to {OUT.relative_to(REPO)}")
-    return 0
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", choices=sorted(SETS))
+    args = parser.parse_args()
+    version = subprocess.run(["zint", "--version"], capture_output=True, text=True).stdout
+    if ZINT_VERSION not in version:
+        sys.exit(f"Zint {ZINT_VERSION} is required; found: {version.strip()}")
+    for name, build in SETS.items():
+        if args.only and name != args.only:
+            continue
+        print(f"{name}: {build()} fixtures")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

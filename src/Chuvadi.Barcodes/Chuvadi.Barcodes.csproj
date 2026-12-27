@@ -10,6 +10,8 @@
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Encoders" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Decoders" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Rendering" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Imaging" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Imaging.Tests" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Payloads" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Tests" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Encoders.Tests" />

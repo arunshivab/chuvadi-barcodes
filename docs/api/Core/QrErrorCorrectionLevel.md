@@ -2,7 +2,7 @@
 
 **Enum** in `Chuvadi.Barcodes` (Core)
 
-Error correction level for QR Code, Micro QR Code and rMQR symbols. Higher levels recover from more damage at the cost of a larger symbol.
+The four error-correction levels of QR Code Model 2.
 
 ```csharp
 public enum QrErrorCorrectionLevel
@@ -12,10 +12,10 @@ public enum QrErrorCorrectionLevel
 
 | Name | Description |
 |---|---|
-| `L` | Level L: recovers roughly 7% of codewords. |
-| `M` | Level M: recovers roughly 15% of codewords. |
-| `Q` | Level Q: recovers roughly 25% of codewords. |
-| `H` | Level H: recovers roughly 30% of codewords. |
+| `L` | Level L: about 7% of codewords can be restored. |
+| `M` | Level M: about 15% of codewords can be restored. |
+| `Q` | Level Q: about 25% of codewords can be restored. |
+| `H` | Level H: about 30% of codewords can be restored. |
 
 ---
 

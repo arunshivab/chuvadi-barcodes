@@ -2,7 +2,7 @@
 
 **Class** in `Chuvadi.Barcodes.Rendering` (Rendering)
 
-Renders a `BitMatrix` to a PNG file.
+Renders symbols as 1-bit indexed PNG images with an exact integer module size.
 
 ```csharp
 public static class PngRenderer
@@ -15,17 +15,18 @@ public static class PngRenderer
 __static__
 
 ```csharp
-static byte[] Render(BitMatrix matrix, RasterRenderOptions? options = null)
+static byte[] Render(MatrixSymbol symbol, PngRenderOptions? options = null, CancellationToken cancellationToken = default)
 ```
 
-Renders `matrix` to PNG bytes.
+Renders a symbol.
 
 **Parameters**
 
-- `matrix` — The symbol modules.
-- `options` — Options, or `null` for defaults.
+- `symbol` — The symbol.
+- `options` — Options, or `null` for `PngRenderOptions.Default`.
+- `cancellationToken` — Cancels the call.
 
-**Returns:** The PNG file bytes.
+**Returns:** The PNG file bytes. <exception cref="ArgumentException">An option is invalid.</exception> <exception cref="BarcodeLimitExceededException">The image would pass the pixel limit.</exception>
 
 ---
 

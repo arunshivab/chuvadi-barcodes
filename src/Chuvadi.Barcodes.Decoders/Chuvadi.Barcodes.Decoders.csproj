@@ -3,8 +3,13 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Decoders</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Decoders</RootNamespace>
-    <Description>Decoders for every supported 1D and 2D symbology: binarisation, detection, perspective correction, sampling, error correction and data decoding, from clean images to scans and camera photos.</Description>
+    <Description>QR Code and Micro QR reader: binarisation, finder detection, perspective sampling, error correction and data decoding, from clean images to scans and camera photos.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Decoders.Tests" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Conformance.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chuvadi.Barcodes\Chuvadi.Barcodes.csproj" />

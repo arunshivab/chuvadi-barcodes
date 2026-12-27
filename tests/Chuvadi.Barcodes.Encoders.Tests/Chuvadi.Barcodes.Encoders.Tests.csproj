@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <None Include="Fixtures\**\*.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Oracles\**\*.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -1,27 +1,17 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — encoders
-
 namespace Chuvadi.Barcodes.Encoders;
 
-/// <summary>How text is turned into bytes for the byte (and Kanji) modes of QR-family symbols.</summary>
+/// <summary>How the text overloads of the QR encoders turn characters into bytes.</summary>
 public enum QrCharacterSet
 {
-    /// <summary>
-    /// ISO-8859-1 when every character fits (the QR default, no ECI needed); otherwise UTF-8,
-    /// announced with ECI 26 unless <see cref="QrEncodeOptions.EmitEci"/> is off.
-    /// </summary>
+    /// <summary>ISO-8859-1 with no ECI when every character fits; otherwise UTF-8 with ECI 26 (QR Code only).</summary>
     Auto,
 
-    /// <summary>ISO-8859-1 (Latin-1). Characters above U+00FF are rejected.</summary>
+    /// <summary>ISO-8859-1 only; any other character is an error. No ECI is written (it is the default interpretation).</summary>
     Latin1,
 
-    /// <summary>UTF-8, announced with ECI 26 unless <see cref="QrEncodeOptions.EmitEci"/> is off.</summary>
+    /// <summary>UTF-8, always with ECI 26 (QR Code only).</summary>
     Utf8,
 
-    /// <summary>
-    /// Shift JIS. Double-byte characters use the compact Kanji mode; no ECI is emitted.
-    /// Characters outside Shift JIS are rejected.
-    /// </summary>
+    /// <summary>Shift JIS (Windows code page 932): Kanji mode for double-byte characters in the Kanji ranges, byte mode otherwise.</summary>
     ShiftJis,
 }

@@ -1,0 +1,66 @@
+name: release
+
+# On a v* tag (for example v0.1.0): build, test, pack, check the packages, and attach the
+# .nupkg files plus SHA256SUMS to a GitHub release for that tag (Rule 5 B-93). Nothing is pushed
+# to nuget.org from here.
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check the tag matches the version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+          echo "tag $tag, Directory.Build.props $version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$version</Version>."
+            exit 1
+          fi
+
+      - name: Restore
+        run: dotnet restore Chuvadi.Barcodes.slnx
+
+      - name: Build
+        run: dotnet build Chuvadi.Barcodes.slnx --no-restore --configuration Release -p:InformationalVersion=${GITHUB_REF_NAME#v}
+
+      - name: Test
+        run: dotnet test Chuvadi.Barcodes.slnx --no-build --configuration Release
+
+      - name: Pack
+        run: dotnet pack Chuvadi.Barcodes.slnx --no-build --configuration Release --output artifacts -p:InformationalVersion=${GITHUB_REF_NAME#v}
+
+      - name: Check packages (Rule 5 B-95)
+        run: python3 tools/check_packages.py src artifacts
+
+      - name: SHA256SUMS
+        working-directory: artifacts
+        run: |
+          sha256sum *.nupkg > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release and attach the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/SHA256SUMS --title "$GITHUB_REF_NAME" --notes "Packages and SHA256SUMS for $GITHUB_REF_NAME. See CHANGELOG.md."

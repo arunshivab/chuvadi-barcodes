@@ -2,7 +2,7 @@
 
 **Class** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-Thrown when data cannot be encoded: it is too long for the allowed symbol sizes, or it contains characters the symbology or chosen character set cannot represent.
+Thrown when data cannot be encoded as asked.
 
 ```csharp
 public sealed class BarcodeEncodingException : Exception
@@ -12,24 +12,52 @@ public sealed class BarcodeEncodingException : Exception
 
 ### `BarcodeEncodingException()`
 
-Creates the exception with a default message.
+Initialises a new instance with a default message.
 
 ### `BarcodeEncodingException(string message)`
 
-Creates the exception with a message.
+Initialises a new instance with a message.
 
 **Parameters**
 
-- `message` — What went wrong.
+- `message` — The message.
 
 ### `BarcodeEncodingException(string message, Exception innerException)`
 
-Creates the exception with a message and an inner exception.
+Initialises a new instance with a message and an inner exception.
 
 **Parameters**
 
-- `message` — What went wrong.
-- `innerException` — The underlying cause.
+- `message` — The message.
+- `innerException` — The inner exception.
+
+### `BarcodeEncodingException(BarcodeEncodingFailure reason, int position, string message)`
+
+Initialises a new instance with a reason and a position.
+
+**Parameters**
+
+- `reason` — Why encoding failed.
+- `position` — The UTF-16 index, byte index or segment index concerned, or -1.
+- `message` — The message.
+
+## Properties
+
+### `Reason`
+
+```csharp
+BarcodeEncodingFailure Reason
+```
+
+Gets why encoding failed.
+
+### `Position`
+
+```csharp
+int Position
+```
+
+Gets the UTF-16 index (text), byte index (bytes) or segment index (segments) concerned, or -1 when no single position applies.
 
 ---
 

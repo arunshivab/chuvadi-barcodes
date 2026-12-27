@@ -8,9 +8,14 @@
       WebAssembly smoke test. References every Chuvadi Barcodes library and
       fails the build if any of them pulls in OS-coupled APIs that do not
       work in the browser sandbox. Not part of the solution; CI builds it
-      directly after installing the wasm-tools workload.
+      directly after installing the wasm-tools workload. It compiles the
+      AOT smoke test's Program.cs, so both exercise the same round trips.
     </Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Chuvadi.Barcodes.AotSmoke\Program.cs" Link="Program.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chuvadi.Barcodes\Chuvadi.Barcodes.csproj" />

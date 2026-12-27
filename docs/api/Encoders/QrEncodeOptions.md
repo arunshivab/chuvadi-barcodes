@@ -1,14 +1,24 @@
 # QrEncodeOptions
 
-**Class** in `Chuvadi.Barcodes.Encoders` (Encoders)
+**Record** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-Options for `QrEncoder`. Defaults produce the smallest valid symbol at level M.
+Options for `QrEncoder`. Immutable; use `with` to change a copy.
 
 ```csharp
-public sealed class QrEncodeOptions
+public sealed record QrEncodeOptions
 ```
 
 ## Properties
+
+### `Default`
+
+__static__
+
+```csharp
+static QrEncodeOptions Default
+```
+
+Gets the default options.
 
 ### `ErrorCorrection`
 
@@ -16,23 +26,31 @@ public sealed class QrEncodeOptions
 QrErrorCorrectionLevel ErrorCorrection
 ```
 
-Error correction level. Default `QrErrorCorrectionLevel.M`.
+Gets the error-correction level. Default `QrErrorCorrectionLevel.M`.
+
+### `Version`
+
+```csharp
+int? Version
+```
+
+Gets an exact version (1–40), or `null` to use the smallest version from `MinVersion` to `MaxVersion` that fits. Can't be combined with those two.
 
 ### `MinVersion`
 
 ```csharp
-int MinVersion
+int? MinVersion
 ```
 
-Smallest version (1–40) the encoder may choose. Default 1.
+Gets the smallest version allowed (1–40), or `null` for 1.
 
 ### `MaxVersion`
 
 ```csharp
-int MaxVersion
+int? MaxVersion
 ```
 
-Largest version (1–40) the encoder may choose. Default 40.
+Gets the largest version allowed (1–40), or `null` for 40.
 
 ### `Mask`
 
@@ -40,15 +58,7 @@ Largest version (1–40) the encoder may choose. Default 40.
 int? Mask
 ```
 
-Mask pattern 0–7, or `null` to pick the lowest-penalty mask. Default null.
-
-### `BoostErrorCorrection`
-
-```csharp
-bool BoostErrorCorrection
-```
-
-When `true`, raises the error correction level as far as possible without increasing the version. Default `false`.
+Gets a fixed mask (0–7), or `null` to choose the mask with the lowest penalty.
 
 ### `CharacterSet`
 
@@ -56,23 +66,31 @@ When `true`, raises the error correction level as far as possible without increa
 QrCharacterSet CharacterSet
 ```
 
-Character set for byte-mode data. Default `QrCharacterSet.Auto`.
+Gets how text is turned into bytes. Only `QrCharacterSet.Auto` is allowed with the byte and segment overloads. Default `QrCharacterSet.Auto`.
 
-### `EmitEci`
-
-```csharp
-bool EmitEci
-```
-
-Whether to emit ECI 26 when the data is UTF-8. Default `true` (standards-correct). Turn off only for readers that mishandle ECI.
-
-### `Gs1`
+### `Fnc1`
 
 ```csharp
-bool Gs1
+QrFnc1Mode Fnc1
 ```
 
-Encodes a GS1 QR Code (FNC1 in first position). Separate variable-length element strings with the GS character U+001D. Default `false`.
+Gets the FNC1 mode. Default `QrFnc1Mode.None`.
+
+### `AimApplicationIndicator`
+
+```csharp
+string? AimApplicationIndicator
+```
+
+Gets the AIM application indicator for `QrFnc1Mode.Aim`: two digits `"00"`–`"99"` or one ASCII letter. Must be `null` otherwise.
+
+### `BoostErrorCorrection`
+
+```csharp
+bool BoostErrorCorrection
+```
+
+Gets whether to raise the error-correction level when that doesn't make the symbol larger. Default `false`: the requested level is exactly what is encoded.
 
 ---
 

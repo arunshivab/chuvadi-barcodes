@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>
+      NativeAOT smoke test (Rule 5 B-78): encodes QR (including Kanji, so the CP932 tables are
+      linked) and Micro QR, renders PNG and SVG, reads the PNG back with our image reader, decodes
+      it, and reads a JPEG given on the command line. Published with PublishAot in CI; any trim or
+      AOT warning fails the job. The WebAssembly smoke test compiles the same Program.cs.
+    </Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes\Chuvadi.Barcodes.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Encoders\Chuvadi.Barcodes.Encoders.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Decoders\Chuvadi.Barcodes.Decoders.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Imaging\Chuvadi.Barcodes.Imaging.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Rendering\Chuvadi.Barcodes.Rendering.csproj" />
+  </ItemGroup>
+</Project>

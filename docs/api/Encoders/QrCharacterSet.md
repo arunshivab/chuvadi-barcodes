@@ -2,7 +2,7 @@
 
 **Enum** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-How text is turned into bytes for the byte (and Kanji) modes of QR-family symbols.
+How the text overloads of the QR encoders turn characters into bytes.
 
 ```csharp
 public enum QrCharacterSet
@@ -12,10 +12,10 @@ public enum QrCharacterSet
 
 | Name | Description |
 |---|---|
-| `Auto` | ISO-8859-1 when every character fits (the QR default, no ECI needed); otherwise UTF-8, announced with ECI 26 unless `QrEncodeOptions.EmitEci` is off. |
-| `Latin1` | ISO-8859-1 (Latin-1). Characters above U+00FF are rejected. |
-| `Utf8` | UTF-8, announced with ECI 26 unless `QrEncodeOptions.EmitEci` is off. |
-| `ShiftJis` | Shift JIS. Double-byte characters use the compact Kanji mode; no ECI is emitted. Characters outside Shift JIS are rejected. |
+| `Auto` | ISO-8859-1 with no ECI when every character fits; otherwise UTF-8 with ECI 26 (QR Code only). |
+| `Latin1` | ISO-8859-1 only; any other character is an error. No ECI is written (it is the default interpretation). |
+| `Utf8` | UTF-8, always with ECI 26 (QR Code only). |
+| `ShiftJis` | Shift JIS (Windows code page 932): Kanji mode for double-byte characters in the Kanji ranges, byte mode otherwise. |
 
 ---
 

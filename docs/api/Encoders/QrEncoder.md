@@ -2,7 +2,7 @@
 
 **Class** in `Chuvadi.Barcodes.Encoders` (Encoders)
 
-Encodes text as QR Code Model 2 symbols (versions 1–40), choosing modes optimally, with optional ECI, GS1 (FNC1) and structured append.
+Encodes data as QR Code Model 2 symbols.
 
 ```csharp
 public static class QrEncoder
@@ -15,52 +15,90 @@ public static class QrEncoder
 __static__
 
 ```csharp
-static QrSymbol Encode(string text, QrEncodeOptions? options = null)
+static QrSymbol Encode(string text, QrEncodeOptions? options = null, CancellationToken cancellationToken = default)
 ```
 
-Encodes `text` into a single QR Code symbol.
+Encodes text.
 
 **Parameters**
 
-- `text` — The data. May be empty.
-- `options` — Options, or `null` for defaults.
+- `text` — The text, passed through exactly as given.
+- `options` — Options, or `null` for `QrEncodeOptions.Default`.
+- `cancellationToken` — Cancels the call.
 
-**Returns:** The symbol. <exception cref="BarcodeEncodingException">The data does not fit or contains unsupported characters.</exception>
+**Returns:** The symbol. <exception cref="BarcodeEncodingException">The text can't be encoded as asked.</exception> <exception cref="ArgumentException">An option is invalid.</exception>
+
+### `Encode`
+
+__static__
+
+```csharp
+static QrSymbol Encode(ReadOnlySpan<byte> data, QrEncodeOptions? options = null, CancellationToken cancellationToken = default)
+```
+
+Encodes bytes. No ECI is written; the bytes are carried exactly.
+
+**Parameters**
+
+- `data` — The bytes.
+- `options` — Options, or `null` for `QrEncodeOptions.Default`. `QrEncodeOptions.CharacterSet` must be `QrCharacterSet.Auto`.
+- `cancellationToken` — Cancels the call.
+
+**Returns:** The symbol. <exception cref="BarcodeEncodingException">The data doesn't fit.</exception> <exception cref="ArgumentException">An option is invalid.</exception>
+
+### `Encode`
+
+__static__
+
+```csharp
+static QrSymbol Encode(IReadOnlyList<QrSegment> segments, QrEncodeOptions? options = null, CancellationToken cancellationToken = default)
+```
+
+Encodes explicit segments exactly as given (no re-segmentation).
+
+**Parameters**
+
+- `segments` — The segments, in order.
+- `options` — Options, or `null` for `QrEncodeOptions.Default`. `QrEncodeOptions.CharacterSet` must be `QrCharacterSet.Auto`.
+- `cancellationToken` — Cancels the call.
+
+**Returns:** The symbol. <exception cref="BarcodeEncodingException">The segments don't fit.</exception> <exception cref="ArgumentException">An option or segment is invalid.</exception>
 
 ### `EncodeStructuredAppend`
 
 __static__
 
 ```csharp
-static IReadOnlyList<QrSymbol> EncodeStructuredAppend(string text, int symbolCount, QrEncodeOptions? options = null)
+static IReadOnlyList<QrSymbol> EncodeStructuredAppend(string text, QrStructuredAppendOptions? options = null, CancellationToken cancellationToken = default)
 ```
 
-Splits `text` across `symbolCount` linked QR Code symbols (structured append). A reader reassembles them into the original text.
+Encodes text as a structured-append set of 2 to 16 symbols sharing one version.
 
 **Parameters**
 
-- `text` — The data; must have at least `symbolCount` characters.
-- `symbolCount` — Number of symbols, 2–16.
-- `options` — Options applied to every symbol, or `null` for defaults.
+- `text` — The text, passed through exactly as given.
+- `options` — Options, or `null` for `QrStructuredAppendOptions.Default`.
+- `cancellationToken` — Cancels the call.
 
-**Returns:** The symbols, in sequence order. <exception cref="BarcodeEncodingException">A part does not fit or contains unsupported characters.</exception>
+**Returns:** The symbols, in index order. <exception cref="BarcodeEncodingException">The text can't be encoded as asked.</exception> <exception cref="ArgumentException">An option is invalid.</exception>
 
-### `SplitForStructuredAppend`
+### `EncodeStructuredAppend`
 
 __static__
 
 ```csharp
-static IReadOnlyList<string> SplitForStructuredAppend(string text, int symbolCount)
+static IReadOnlyList<QrSymbol> EncodeStructuredAppend(ReadOnlySpan<byte> data, QrStructuredAppendOptions? options = null, CancellationToken cancellationToken = default)
 ```
 
-Splits text for structured append exactly as `EncodeStructuredAppend` does, and returns the parts (useful for testing and for printing labels next to each symbol).
+Encodes bytes as a structured-append set of 2 to 16 symbols sharing one version.
 
 **Parameters**
 
-- `text` — The data.
-- `symbolCount` — Number of symbols, 2–16.
+- `data` — The bytes.
+- `options` — Options, or `null` for `QrStructuredAppendOptions.Default`. `QrStructuredAppendOptions.CharacterSet` must be `QrCharacterSet.Auto`.
+- `cancellationToken` — Cancels the call.
 
-**Returns:** The text of each part.
+**Returns:** The symbols, in index order. <exception cref="BarcodeEncodingException">The data can't be encoded as asked.</exception> <exception cref="ArgumentException">An option is invalid.</exception>
 
 ---
 

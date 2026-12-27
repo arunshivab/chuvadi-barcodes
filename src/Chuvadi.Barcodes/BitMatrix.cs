@@ -1,161 +1,66 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — core types
-
 using System;
 using System.Text;
 
 namespace Chuvadi.Barcodes;
 
 /// <summary>
-/// A two-dimensional grid of modules, each either dark (<see langword="true"/>) or light
-/// (<see langword="false"/>). Coordinates are (x, y) with (0, 0) at the top-left corner;
-/// x grows to the right and y grows downwards. The quiet zone is not included.
+/// An immutable rectangular grid of modules. <see langword="true"/> means dark.
 /// </summary>
+/// <remarks>Instances are created by the encoders and the reader only. Equality compares
+/// size and every module.</remarks>
 public sealed class BitMatrix : IEquatable<BitMatrix>
 {
-    private readonly uint[] _bits;
-    private readonly int _rowWords;
+    private readonly ulong[] _words;
+    private readonly int _wordsPerRow;
 
-    /// <summary>Creates an all-light matrix.</summary>
-    /// <param name="width">Number of columns; must be positive.</param>
-    /// <param name="height">Number of rows; must be positive.</param>
-    public BitMatrix(int width, int height)
+    /// <summary>Creates a matrix that takes ownership of <paramref name="cells"/> (row-major, one byte per module, non-zero = dark).</summary>
+    internal BitMatrix(int width, int height, ReadOnlySpan<byte> cells)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (width < 1 || height < 1 || (long)width * height != cells.Length)
+        {
+            throw new ArgumentException("Matrix size does not match the cell count.", nameof(cells));
+        }
+
         Width = width;
         Height = height;
-        _rowWords = (width + 31) / 32;
-        _bits = new uint[_rowWords * height];
+        _wordsPerRow = (width + 63) / 64;
+        _words = new ulong[_wordsPerRow * height];
+        for (int y = 0; y < height; y++)
+        {
+            int rowStart = y * width;
+            for (int x = 0; x < width; x++)
+            {
+                if (cells[rowStart + x] != 0)
+                {
+                    _words[(y * _wordsPerRow) + (x >> 6)] |= 1UL << (x & 63);
+                }
+            }
+        }
     }
 
-    /// <summary>Number of columns.</summary>
+    /// <summary>Gets the number of modules per row.</summary>
     public int Width { get; }
 
-    /// <summary>Number of rows.</summary>
+    /// <summary>Gets the number of rows.</summary>
     public int Height { get; }
 
-    /// <summary>Gets or sets the module at column <paramref name="x"/>, row <paramref name="y"/>.</summary>
-    /// <param name="x">Column, from 0 to <see cref="Width"/> - 1.</param>
-    /// <param name="y">Row, from 0 to <see cref="Height"/> - 1.</param>
-    /// <returns><see langword="true"/> when the module is dark.</returns>
+    /// <summary>Gets whether the module at column <paramref name="x"/>, row <paramref name="y"/> is dark.</summary>
+    /// <param name="x">Column, 0 at the left.</param>
+    /// <param name="y">Row, 0 at the top.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The position is outside the matrix.</exception>
     public bool this[int x, int y]
     {
         get
         {
-            int index = Index(x, y);
-            return (_bits[index] & (1u << (x & 31))) != 0;
-        }
-
-        set
-        {
-            int index = Index(x, y);
-            if (value)
-            {
-                _bits[index] |= 1u << (x & 31);
-            }
-            else
-            {
-                _bits[index] &= ~(1u << (x & 31));
-            }
+            ArgumentOutOfRangeException.ThrowIfNegative(x);
+            ArgumentOutOfRangeException.ThrowIfNegative(y);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(x, Width);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(y, Height);
+            return (_words[(y * _wordsPerRow) + (x >> 6)] & (1UL << (x & 63))) != 0;
         }
     }
 
-    /// <summary>Inverts the module at the given position.</summary>
-    /// <param name="x">Column.</param>
-    /// <param name="y">Row.</param>
-    public void Flip(int x, int y)
-    {
-        int index = Index(x, y);
-        _bits[index] ^= 1u << (x & 31);
-    }
-
-    /// <summary>Counts the dark modules in the whole matrix.</summary>
-    /// <returns>The number of dark modules.</returns>
-    public int CountDark()
-    {
-        int count = 0;
-        foreach (uint word in _bits)
-        {
-            count += System.Numerics.BitOperations.PopCount(word);
-        }
-
-        return count;
-    }
-
-    /// <summary>Creates an independent copy of this matrix.</summary>
-    /// <returns>The copy.</returns>
-    public BitMatrix Clone()
-    {
-        BitMatrix copy = new(Width, Height);
-        Array.Copy(_bits, copy._bits, _bits.Length);
-        return copy;
-    }
-
-    /// <summary>
-    /// Parses the text form produced by <see cref="ToString"/>: one line per row, each
-    /// character <c>'1'</c> (dark) or <c>'0'</c> (light). Blank lines are ignored.
-    /// </summary>
-    /// <param name="text">The rows.</param>
-    /// <returns>The matrix.</returns>
-    /// <exception cref="FormatException">The rows are empty, ragged, or contain other characters.</exception>
-    public static BitMatrix Parse(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        string[] rows = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (rows.Length == 0)
-        {
-            throw new FormatException("No rows found.");
-        }
-
-        BitMatrix matrix = new(rows[0].Length, rows.Length);
-        for (int y = 0; y < rows.Length; y++)
-        {
-            string row = rows[y];
-            if (row.Length != matrix.Width)
-            {
-                throw new FormatException($"Row {y} has {row.Length} modules; expected {matrix.Width}.");
-            }
-
-            for (int x = 0; x < row.Length; x++)
-            {
-                char c = row[x];
-                if (c == '1')
-                {
-                    matrix[x, y] = true;
-                }
-                else if (c != '0')
-                {
-                    throw new FormatException($"Invalid character '{c}' at row {y}, column {x}.");
-                }
-            }
-        }
-
-        return matrix;
-    }
-
-    /// <summary>Returns the rows as lines of <c>'1'</c> (dark) and <c>'0'</c> (light), separated by <c>'\n'</c>.</summary>
-    /// <returns>The text form.</returns>
-    public override string ToString()
-    {
-        StringBuilder sb = new((Width + 1) * Height);
-        for (int y = 0; y < Height; y++)
-        {
-            for (int x = 0; x < Width; x++)
-            {
-                sb.Append(this[x, y] ? '1' : '0');
-            }
-
-            sb.Append('\n');
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>Compares dimensions and every module.</summary>
-    /// <param name="other">The other matrix.</param>
-    /// <returns><see langword="true"/> when both matrices are identical.</returns>
+    /// <inheritdoc/>
     public bool Equals(BitMatrix? other)
     {
         if (other is null)
@@ -163,16 +68,11 @@ public sealed class BitMatrix : IEquatable<BitMatrix>
             return false;
         }
 
-        if (ReferenceEquals(this, other))
-        {
-            return true;
-        }
-
-        return Width == other.Width && Height == other.Height && _bits.AsSpan().SequenceEqual(other._bits);
+        return Width == other.Width && Height == other.Height && _words.AsSpan().SequenceEqual(other._words);
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => Equals(obj as BitMatrix);
+    public override bool Equals(object? obj) => obj is BitMatrix other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -180,7 +80,7 @@ public sealed class BitMatrix : IEquatable<BitMatrix>
         HashCode hash = default;
         hash.Add(Width);
         hash.Add(Height);
-        foreach (uint word in _bits)
+        foreach (ulong word in _words)
         {
             hash.Add(word);
         }
@@ -188,18 +88,24 @@ public sealed class BitMatrix : IEquatable<BitMatrix>
         return hash.ToHashCode();
     }
 
-    private int Index(int x, int y)
+    /// <summary>Returns the matrix as text: one line per row, <c>1</c> for dark and <c>0</c> for light, lines separated by <c>\n</c>.</summary>
+    /// <returns>The text form.</returns>
+    public override string ToString()
     {
-        if ((uint)x >= (uint)Width)
+        StringBuilder text = new((Width + 1) * Height);
+        for (int y = 0; y < Height; y++)
         {
-            throw new ArgumentOutOfRangeException(nameof(x));
+            if (y > 0)
+            {
+                text.Append('\n');
+            }
+
+            for (int x = 0; x < Width; x++)
+            {
+                text.Append(this[x, y] ? '1' : '0');
+            }
         }
 
-        if ((uint)y >= (uint)Height)
-        {
-            throw new ArgumentOutOfRangeException(nameof(y));
-        }
-
-        return (y * _rowWords) + (x >> 5);
+        return text.ToString();
     }
 }

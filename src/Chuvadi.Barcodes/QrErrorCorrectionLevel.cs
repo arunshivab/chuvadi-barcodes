@@ -1,24 +1,17 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — core types
-
 namespace Chuvadi.Barcodes;
 
-/// <summary>
-/// Error correction level for QR Code, Micro QR Code and rMQR symbols. Higher levels
-/// recover from more damage at the cost of a larger symbol.
-/// </summary>
+/// <summary>The four error-correction levels of QR Code Model 2.</summary>
 public enum QrErrorCorrectionLevel
 {
-    /// <summary>Level L: recovers roughly 7% of codewords.</summary>
+    /// <summary>Level L: about 7% of codewords can be restored.</summary>
     L,
 
-    /// <summary>Level M: recovers roughly 15% of codewords.</summary>
+    /// <summary>Level M: about 15% of codewords can be restored.</summary>
     M,
 
-    /// <summary>Level Q: recovers roughly 25% of codewords.</summary>
+    /// <summary>Level Q: about 25% of codewords can be restored.</summary>
     Q,
 
-    /// <summary>Level H: recovers roughly 30% of codewords.</summary>
+    /// <summary>Level H: about 30% of codewords can be restored.</summary>
     H,
 }

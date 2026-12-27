@@ -1,54 +1,35 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — encoders
-
 using System;
+using System.Collections.Generic;
 
 namespace Chuvadi.Barcodes.Encoders;
 
-/// <summary>An encoded QR-family symbol: its module grid plus the parameters chosen.</summary>
-public sealed class QrSymbol
+/// <summary>An encoded QR Code Model 2 symbol.</summary>
+public sealed class QrSymbol : MatrixSymbol
 {
-    internal QrSymbol(
-        BarcodeFormat format,
-        int version,
-        QrErrorCorrectionLevel errorCorrection,
-        int mask,
-        BitMatrix matrix,
-        int structuredAppendIndex,
-        int structuredAppendCount)
+    internal QrSymbol(BitMatrix matrix, int version, QrErrorCorrectionLevel errorCorrection, int mask, IReadOnlyList<QrSegment> segments, QrStructuredAppendInfo? structuredAppend)
+        : base(BarcodeFormat.QrCode, matrix, 4)
     {
-        ArgumentNullException.ThrowIfNull(matrix);
-        Format = format;
         Version = version;
         ErrorCorrection = errorCorrection;
         Mask = mask;
-        Matrix = matrix;
-        StructuredAppendIndex = structuredAppendIndex;
-        StructuredAppendCount = structuredAppendCount;
+        Segments = segments;
+        StructuredAppend = structuredAppend;
     }
 
-    /// <summary><see cref="BarcodeFormat.QrCode"/> or <see cref="BarcodeFormat.MicroQrCode"/>.</summary>
-    public BarcodeFormat Format { get; }
-
-    /// <summary>Symbol version: 1–40 for QR Code, 1–4 (M1–M4) for Micro QR.</summary>
+    /// <summary>Gets the version (1–40); the symbol is 4 × version + 17 modules square.</summary>
     public int Version { get; }
 
-    /// <summary>Error correction level used.</summary>
+    /// <summary>Gets the error-correction level encoded.</summary>
     public QrErrorCorrectionLevel ErrorCorrection { get; }
 
-    /// <summary>Mask pattern applied (0–7 for QR Code, 0–3 for Micro QR).</summary>
+    /// <summary>Gets the mask pattern used (0–7).</summary>
     public int Mask { get; }
 
-    /// <summary>The modules, without quiet zone.</summary>
-    public BitMatrix Matrix { get; }
+    /// <summary>Gets the data segments actually encoded, in order (ECI segments included; structured-append and FNC1 headers are not segments).</summary>
+    public IReadOnlyList<QrSegment> Segments { get; }
 
-    /// <summary>Quiet zone width in modules required around the symbol: 4 for QR Code, 2 for Micro QR.</summary>
-    public int QuietZone => Format == BarcodeFormat.MicroQrCode ? 2 : 4;
+    /// <summary>Gets the structured-append header, or <see langword="null"/> for a standalone symbol.</summary>
+    public QrStructuredAppendInfo? StructuredAppend { get; }
 
-    /// <summary>Zero-based position within a structured-append sequence, or -1 when not part of one.</summary>
-    public int StructuredAppendIndex { get; }
-
-    /// <summary>Number of symbols in the structured-append sequence, or 0 when not part of one.</summary>
-    public int StructuredAppendCount { get; }
+    internal static IReadOnlyList<QrSegment> Freeze(List<QrSegment> segments) => Array.AsReadOnly(segments.ToArray());
 }

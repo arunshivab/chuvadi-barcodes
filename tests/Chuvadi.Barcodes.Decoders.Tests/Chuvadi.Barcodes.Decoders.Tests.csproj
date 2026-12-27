@@ -18,6 +18,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Decoders\Chuvadi.Barcodes.Decoders.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Encoders\Chuvadi.Barcodes.Encoders.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Rendering\Chuvadi.Barcodes.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\Chuvadi.Barcodes.Imaging\Chuvadi.Barcodes.Imaging.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\corpus\photo-sheets\*.png;..\..\corpus\photo-sheets\manifest.tsv" Link="Fixtures\PhotoSheets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Chuvadi.Barcodes.Encoders.Tests\Fixtures\Zint\**\*.txt" Link="Fixtures\Zint\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

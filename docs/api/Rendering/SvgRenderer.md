@@ -2,7 +2,7 @@
 
 **Class** in `Chuvadi.Barcodes.Rendering` (Rendering)
 
-Renders a `BitMatrix` as a compact SVG document. The view box is measured in modules, so the symbol stays exact at any display size. Horizontal runs of dark modules are merged into single path rectangles.
+Renders symbols as SVG: one path for all dark modules, horizontal runs merged.
 
 ```csharp
 public static class SvgRenderer
@@ -15,17 +15,18 @@ public static class SvgRenderer
 __static__
 
 ```csharp
-static string Render(BitMatrix matrix, SvgRenderOptions? options = null)
+static string Render(MatrixSymbol symbol, SvgRenderOptions? options = null, CancellationToken cancellationToken = default)
 ```
 
-Renders `matrix` to an SVG document string.
+Renders a symbol.
 
 **Parameters**
 
-- `matrix` — The symbol modules.
-- `options` — Options, or `null` for defaults.
+- `symbol` — The symbol.
+- `options` — Options, or `null` for `SvgRenderOptions.Default`.
+- `cancellationToken` — Cancels the call.
 
-**Returns:** The SVG markup (UTF-8 text, no BOM needed).
+**Returns:** The SVG document. <exception cref="ArgumentException">An option is invalid.</exception> <exception cref="BarcodeLimitExceededException">The module size passes the limit.</exception>
 
 ---
 

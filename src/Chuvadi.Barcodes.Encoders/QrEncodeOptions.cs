@@ -1,42 +1,35 @@
-// Copyright 2026 Chuvadi Contributors
-// SPDX-License-Identifier: Apache-2.0
-// PHASE: M2a — encoders
-
 namespace Chuvadi.Barcodes.Encoders;
 
-/// <summary>Options for <see cref="QrEncoder"/>. Defaults produce the smallest valid symbol at level M.</summary>
-public sealed class QrEncodeOptions
+/// <summary>Options for <see cref="QrEncoder"/>. Immutable; use <c>with</c> to change a copy.</summary>
+public sealed record QrEncodeOptions
 {
-    /// <summary>Error correction level. Default <see cref="QrErrorCorrectionLevel.M"/>.</summary>
+    /// <summary>Gets the default options.</summary>
+    public static QrEncodeOptions Default { get; } = new();
+
+    /// <summary>Gets the error-correction level. Default <see cref="QrErrorCorrectionLevel.M"/>.</summary>
     public QrErrorCorrectionLevel ErrorCorrection { get; init; } = QrErrorCorrectionLevel.M;
 
-    /// <summary>Smallest version (1–40) the encoder may choose. Default 1.</summary>
-    public int MinVersion { get; init; } = 1;
+    /// <summary>Gets an exact version (1–40), or <see langword="null"/> to use the smallest version from <see cref="MinVersion"/> to <see cref="MaxVersion"/> that fits. Can't be combined with those two.</summary>
+    public int? Version { get; init; }
 
-    /// <summary>Largest version (1–40) the encoder may choose. Default 40.</summary>
-    public int MaxVersion { get; init; } = 40;
+    /// <summary>Gets the smallest version allowed (1–40), or <see langword="null"/> for 1.</summary>
+    public int? MinVersion { get; init; }
 
-    /// <summary>Mask pattern 0–7, or <see langword="null"/> to pick the lowest-penalty mask. Default null.</summary>
+    /// <summary>Gets the largest version allowed (1–40), or <see langword="null"/> for 40.</summary>
+    public int? MaxVersion { get; init; }
+
+    /// <summary>Gets a fixed mask (0–7), or <see langword="null"/> to choose the mask with the lowest penalty.</summary>
     public int? Mask { get; init; }
 
-    /// <summary>
-    /// When <see langword="true"/>, raises the error correction level as far as possible
-    /// without increasing the version. Default <see langword="false"/>.
-    /// </summary>
-    public bool BoostErrorCorrection { get; init; }
-
-    /// <summary>Character set for byte-mode data. Default <see cref="QrCharacterSet.Auto"/>.</summary>
+    /// <summary>Gets how text is turned into bytes. Only <see cref="QrCharacterSet.Auto"/> is allowed with the byte and segment overloads. Default <see cref="QrCharacterSet.Auto"/>.</summary>
     public QrCharacterSet CharacterSet { get; init; } = QrCharacterSet.Auto;
 
-    /// <summary>
-    /// Whether to emit ECI 26 when the data is UTF-8. Default <see langword="true"/>
-    /// (standards-correct). Turn off only for readers that mishandle ECI.
-    /// </summary>
-    public bool EmitEci { get; init; } = true;
+    /// <summary>Gets the FNC1 mode. Default <see cref="QrFnc1Mode.None"/>.</summary>
+    public QrFnc1Mode Fnc1 { get; init; } = QrFnc1Mode.None;
 
-    /// <summary>
-    /// Encodes a GS1 QR Code (FNC1 in first position). Separate variable-length element
-    /// strings with the GS character U+001D. Default <see langword="false"/>.
-    /// </summary>
-    public bool Gs1 { get; init; }
+    /// <summary>Gets the AIM application indicator for <see cref="QrFnc1Mode.Aim"/>: two digits <c>"00"</c>–<c>"99"</c> or one ASCII letter. Must be <see langword="null"/> otherwise.</summary>
+    public string? AimApplicationIndicator { get; init; }
+
+    /// <summary>Gets whether to raise the error-correction level when that doesn't make the symbol larger. Default <see langword="false"/>: the requested level is exactly what is encoded.</summary>
+    public bool BoostErrorCorrection { get; init; }
 }

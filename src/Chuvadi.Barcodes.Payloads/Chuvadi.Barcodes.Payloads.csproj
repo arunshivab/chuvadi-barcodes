@@ -3,7 +3,8 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Payloads</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Payloads</RootNamespace>
-    <Description>Typed builders and parsers for barcode payloads: URL, vCard, MeCard, Wi-Fi, SMS, email, geo, calendar, UPI, EMVCo merchant QR, GS1 element strings and Digital Link, GST e-invoice QR and Aadhaar Secure QR.</Description>
+    <Description>Reserved for typed payload builders and parsers in a later version. Empty in 0.1.0 and not packed (Rule 5 B-1).</Description>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>

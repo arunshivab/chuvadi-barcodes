@@ -1,0 +1,7 @@
+# Fixtures where our matrix is allowed to differ from Zint's (Rule 5 U-1 fallback, D-431).
+# Zint 2.13.0's segmentation is not always the shortest (for example "378gainka" at level H:
+# Zint writes one 9-byte run, 84 bits; the shortest is numeric "378" + byte "gainka", 82 bits),
+# and on some equal-length ties it picks differently. For a fixture listed here the test
+# checks instead: same symbol size, and the symbol decodes (ZXing.Net) to exactly the input.
+# Any difference not listed here fails the test.
+qr-mixed/mixed-028.txt	tie: numeric 7 + alphanumeric 7 (Zint) vs alphanumeric 14 (ours), both 90 bits
