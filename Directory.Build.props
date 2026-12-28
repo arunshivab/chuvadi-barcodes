@@ -66,10 +66,10 @@
        Pass /p:Version=x.y.z on the dotnet pack command.
        Default to 0.1.0 during development. -->
   <PropertyGroup Condition="'$(Version)' == ''">
-    <Version>0.1.0</Version>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
-    <FileVersion>0.1.0.0</FileVersion>
-    <InformationalVersion>0.1.0-dev</InformationalVersion>
+    <Version>0.2.0</Version>
+    <AssemblyVersion>0.2.0.0</AssemblyVersion>
+    <FileVersion>0.2.0.0</FileVersion>
+    <InformationalVersion>0.2.0-dev</InformationalVersion>
   </PropertyGroup>
 
 

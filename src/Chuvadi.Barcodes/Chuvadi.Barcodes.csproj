@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Encoders.Tests" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Decoders.Tests" />
     <InternalsVisibleTo Include="Chuvadi.Barcodes.Conformance.Tests" />
+    <InternalsVisibleTo Include="Chuvadi.Barcodes.Rendering.Tests" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,14 @@
+# Rectangle search (CLEANROOM.md, G-14): messages read, of three, by each decoder.
+# candidates-sha256	CECB40FC10FDA298F3E1E38BF790F55544F86A3EEE0913B6C88DF9E1910784E4
+# 71 sizes, 265 region layouts, 7612 candidates; those no decoder read are left out
+# size	regions	data	check	zxing-cpp	dmtxread	zxing.net
+8x18	1x1	5	7	3	3	3
+8x32	1x2	10	11	3	3	3
+8x48	1x2	3	30	1	0	1
+8x48	1x2	18	15	3	0	3
+12x26	1x1	16	14	3	3	3
+12x36	1x2	11	29	1	1	1
+12x36	1x2	22	18	3	3	3
+16x36	1x2	31	25	0	1	0
+16x36	1x2	32	24	3	3	3
+16x48	1x2	49	28	3	3	3

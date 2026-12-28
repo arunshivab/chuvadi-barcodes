@@ -17,10 +17,17 @@ public static class PngRenderer
     public static byte[] Render(MatrixSymbol symbol, PngRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(symbol);
+        return Render(symbol.Matrix, symbol.QuietZoneModules, options, cancellationToken);
+    }
+
+    /// <summary>Renders a module grid of any width and height (square or rectangular).</summary>
+    internal static byte[] Render(BitMatrix matrix, int symbolQuietZone, PngRenderOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
         options ??= PngRenderOptions.Default;
         ArgumentNullException.ThrowIfNull(options.DarkColor, nameof(options));
         ArgumentNullException.ThrowIfNull(options.Limits, nameof(options));
-        RenderLayout layout = RenderLayout.Create(symbol, options.ModuleSize, options.QuietZone);
+        RenderLayout layout = RenderLayout.Create(matrix, symbolQuietZone, options.ModuleSize, options.QuietZone);
         layout.RequirePixels(options.Limits);
         (byte R, byte G, byte B, byte A) dark = ColourText.Parse(options.DarkColor, nameof(options));
         (byte R, byte G, byte B, byte A) light = options.LightColor is null ? ((byte)255, (byte)255, (byte)255, (byte)0) : ColourText.Parse(options.LightColor, nameof(options));
@@ -33,8 +40,8 @@ public static class PngRenderer
         }
 
         byte[] palette = [light.R, light.G, light.B, light.A, dark.R, dark.G, dark.B, dark.A];
-        int side = (int)layout.PixelSide;
-        BitMatrix matrix = symbol.Matrix;
-        return PngWriter.WriteIndexed1Bit(side, side, (x, y) => layout.IsDark(matrix, x, y), palette, pixelsPerMetre, cancellationToken);
+        int width = (int)layout.PixelWidth;
+        int height = (int)layout.PixelHeight;
+        return PngWriter.WriteIndexed1Bit(width, height, (x, y) => layout.IsDark(matrix, x, y), palette, pixelsPerMetre, cancellationToken);
     }
 }

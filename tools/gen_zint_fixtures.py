@@ -11,7 +11,7 @@ tests/Chuvadi.Barcodes.Encoders.Tests/Fixtures/Zint/<set>/, one file per case. T
 directly under qr/ and microqr/ are the original set and are never rewritten by this script.
 
 Usage:  python3 tools/gen_zint_fixtures.py [--only SET]
-Sets:   qr-capacity, microqr-capacity, qr-mixed, qr-eci, qr-gs1, qr-sa, microqr-mixed
+Sets:   qr-capacity, microqr-capacity, qr-mixed, qr-eci, qr-gs1, qr-sa, microqr-mixed, dm-digits
 """
 
 import argparse
@@ -74,7 +74,7 @@ def write(folder, name, header, rows):
     path = os.path.join(ROOT, folder)
     os.makedirs(path, exist_ok=True)
     lines = [f"# {header['command']}"]
-    for key in ("data-hex", "input-hex", "ecc", "version", "mask", "charset", "eci", "gs1",
+    for key in ("data-hex", "input-hex", "rows", "columns", "ecc", "version", "mask", "charset", "eci", "gs1",
                 "sa-index", "sa-count", "sa-parity", "sa-full-hex", "expect"):
         if key in header:
             lines.append(f"{key}: {header[key]}")
@@ -271,8 +271,59 @@ def qr_sa():
     return count
 
 
+def run_zint_rectangular(symbology, data, options):
+    """As run_zint, for symbols that need not be square: Zint pads each dumped row to whole hex
+    digits, so the width is read from the solid bottom row."""
+    command = ["zint", "-b", symbology, "--dump"] + options + ["-d", data]
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode != 0:
+        raise Refused(result.stderr.decode("utf-8", "replace").strip())
+    rows = ["".join(f"{int(h, 16):04b}" for h in line.replace(" ", ""))
+            for line in result.stdout.decode("ascii").strip().split("\n")]
+    width = len(rows[-1].rstrip("0"))
+    return [row[:width] for row in rows]
+
+
+def dm_digits():
+    """Even-length digits at every fixed size Zint offers without its extension option: full, one
+    pair short, half full, and one pair over (refused). 144 x 144 is left out until its codeword
+    order has a source (CLEANROOM.md, S-1)."""
+    rng = random.Random(20261228)
+    count = 0
+    for number in range(1, 31):
+        size_option = [f"--vers={number}"]
+        rows = run_zint_rectangular("DATAMATRIX", "12", size_option)
+        name = f"{len(rows)}x{len(rows[0])}"
+        if name == "144x144":
+            continue
+        low, high = 1, 2000
+        while low < high:
+            pairs = (low + high + 1) // 2
+            try:
+                run_zint_rectangular("DATAMATRIX", "12" * pairs, size_option)
+                low = pairs
+            except Refused:
+                high = pairs - 1
+        for label, pairs in (("full", low), ("short", low - 1), ("half", (low + 1) // 2), ("over", low + 1)):
+            data = "".join(rng.choice("0123456789") for _ in range(2 * pairs))
+            header = {"command": describe("DATAMATRIX", size_option), "data-hex": data.encode("ascii").hex(),
+                      "rows": len(rows), "columns": len(rows[0])}
+            if label == "over":
+                try:
+                    run_zint_rectangular("DATAMATRIX", data, size_option)
+                    sys.exit(f"{name}: expected a refusal")
+                except Refused:
+                    header["expect"] = "refused"
+                    write("dm-digits", f"{name}-{label}", header, None)
+            else:
+                write("dm-digits", f"{name}-{label}", header, run_zint_rectangular("DATAMATRIX", data, size_option))
+            count += 1
+    return count
+
+
 SETS = {"qr-capacity": qr_capacity, "microqr-capacity": microqr_capacity, "qr-mixed": qr_mixed,
-        "microqr-mixed": microqr_mixed, "qr-eci": qr_eci, "qr-gs1": qr_gs1, "qr-sa": qr_sa}
+        "microqr-mixed": microqr_mixed, "qr-eci": qr_eci, "qr-gs1": qr_gs1, "qr-sa": qr_sa,
+        "dm-digits": dm_digits}
 
 
 def main():

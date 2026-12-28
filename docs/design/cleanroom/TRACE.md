@@ -639,4 +639,338 @@ Placement within the B-49 cap of 4 grids per version, measured:
 
 **API pages (D-039).** Regenerating `docs/api` for the new `MaxWorkingBytes` text showed the generator skipped properties written with an accessor block on the following lines: the `ReadLimits` and `RenderLimits` pages listed only `Default`. The generator now recognises them; only those two pages change, and regeneration is stable.
 
+## 0.2.0, T1: count-based checks (D-1046)
+
+0.2.0 is built as a delta on the 0.1.0 candidate (t6c), which stays as Auditor-2 checked it. T1 only extends what 0.1.0 does: no new public API, no new symbology.
+
+**Rule 5 line (written before the change).** L-3, L-4, L-10, L-11 and `MaxResults`: an internal `ReadStats`, filled by an internal overload of `BarcodeReader.Read`, records for every detection pass (and every Thorough tile) the candidates found and grouped, the grouping evaluations and the planned bytes of each stage, and for the whole call the attempts, rejections, Micro QR finders tried and results. The public `Read` passes nothing and behaves exactly as before. Tests use it to check each limit by count; the clock stays only as a hang backstop. No public API change, no change to what is read.
+
+**Tests first.** `ReadStatsTests` (7 tests) was written against a stub overload that recorded nothing: all 7 failed. With the counters wired in, 6 passed and one failed on my own expectation: I expected four passes for a readable code (8 px, then inverted 8 px and 4 px), but `found` is shared by both polarities, so once the code is read Normal skips the 4-px and global passes in the inverted search too (T5-18): two passes. The test now states that. The flood tests check counts: the 1,600 px flood fills L-3 exactly (256 grouped) and stays within L-10 and L-4; the 7,700 × 5,100 Thorough flood runs exactly 6 passes and 30 tiles (5 × 3 per polarity). Their clock limits are now a 60 s hang backstop (D-041).
+
 **API pages (D-040).** A reflection check of every public member of the five packages against `docs/api` found 10 members with no entry: `ImageReader.Read`, `ReadLuminance` and `ReadInfo` and `ReadLimits.ForTrustedInput()` (body after a trailing `=>`), `PixelBuffer.BytesPerPixel` (`=> format switch` continuing on the next lines), the `BitMatrix` indexer, and the parameters of `SymbologyIdentifier` and `ImagePoint` (a `record struct` was not treated as a record). The generator handles all three forms now; six pages gain the entries, no other page changes, and regeneration is stable. Constructors that are not declared (the options classes) have nothing to document.
+
+**API reference test (D-040).** `ApiReferenceTests.EveryPublicMemberHasAnEntry` (Conformance) reflects over the five packages and checks each public member against its `docs/api` page: methods, properties, fields, enum values, indexers, declared constructors, and the parameters of positional records (implicit constructors and compiler-generated record members are skipped). Run against the t6c pages it failed with exactly the 10 members listed above; with the regenerated pages it passes.
+
+## 0.2.0, T2: QR reader gaps (D-1053), tuning photos and synthetic images only
+
+The 104 held-out photos are not used: tuning works on the 96 tuning photos and synthetic images only, until Arun decides on a new shoot (plan §3).
+
+**Diagnosis.** On the tuning half, zxing-cpp reads 16 targets we miss and we read 6 it misses. Cropping each missed target from zxing-cpp's position (a black-box result only) and reading the crop: 5 crops read (the miss is in the full image) and 11 don't. In the 11, the finder detector finds 0 or 1 of the three finders; on the clean, flat A04 (v4-H, about 16 px per module) the global binarisation shows all three finders plainly, yet only one is accepted. Cause: blur closes the light separator, the finder's dark ring joins neighbouring dark modules, and the ring–core pair fails its area-ratio and shape tests. The 1:1:3:1:1 run test through the centre stays inside the finder and still passes.
+
+**Rule 5 line (written before the change), T2-1: core-led finder confirmation.** B-42: a dark component that is solid and square-ish (fill at least 0.6 of its box, aspect at most 2) and that no ring has claimed as its core becomes a finder candidate when the 1:1:3:1:1 run test passes along both the row and the column through its centre. Its module size is the mean run unit of the two axes; its score is the run error plus a fixed penalty, so ring-confirmed candidates rank first within L-3. Decoding still verifies every symbol (no change to the wrong-read guards). Measured on the camera corpus and the tuning photos; kept only with no lost reads beyond noise and no wrong reads.
+
+**T2-1 measured (kept).** Camera corpus: QR 3,635 → 3,654, Micro QR 981 → 990, wrong reads 0. Tuning photos: 168 → 170 of 239 (A04 and page-C C05 gained, none lost), wrong reads 0. Camera run time about 9 % longer. On the blur sweep (v4-H, 6–16 px modules, blur 0.3–0.7 module), finders are now found in nearly every case; reads are unchanged there, because the remaining failures come after detection.
+
+**T2-2 (measured, not kept): a symbol-scaled threshold.** Hypothesis: with large modules the pass threshold's 3 × 3-block neighbourhood (24 px) spans only about two modules, so under blur its mid-range falls inside one module. Built as a per-symbol local threshold whose neighbourhood spans four modules. On the blur sweep it lost 8 and 10 px modules at blur 0.6 module (read before) and gained nothing: a wider window is dominated by large solid areas at full contrast, while an isolated blurred module keeps only about a third of its contrast, so the small window adapts better. Reverted.
+
+**T2-1 tests first.** `JoinedFinderTests` paints short dark bridges across each finder's separator into the next modules, away from the centre lines, so every ring joins its neighbours while the runs through the centre stay intact (the bridges cost a few format and data modules, which error correction absorbs). With the t6c detector, 4 of its 5 tests fail (the three reads and "finds all three finders"); with T2-1 all 5 pass. The fifth, that ring-confirmed finders still rank first, passes either way and guards the penalty.
+
+## 0.2.0, review fold-ins (D-1058)
+
+- **Checker F-1 (D-043).** `FinderFloodStaysBounded` keeps Arun's 10 s limit (D-037) next to the count checks, so a slowdown under 60 s still fails a test; only the 40 MP Thorough flood keeps the 60 s backstop.
+- **Checker N-1.** `ApiReferenceTests` now keys each `docs/api` page by the full type name it documents (its `# Name` heading and the namespace in its first line), not by file name, and reports a duplicate instead of throwing, so two public types sharing a name in different namespaces can't collide.
+- **Auditor-2 N-1.** `FinderDetector.BytesPerComponent` is 441: the T2-1 `claimed` flags (1 byte per component) are now part of the plan.
+- **Held-out photos, measured once for the record (D-1058; not used for tuning).** Full photo benchmark on the T1 tree (reads identical to 0.1.0) and on T2: held-out 57.1 % → 58.6 % of 273 targets (zxing-cpp 65.9 %); 3 photos read 4 more targets, none fewer; no condition lower; wrong reads 0 and 0. Tuning half: 2 photos read 2 more, none fewer. No change was made after seeing these numbers.
+
+## 0.2.0, T3 (Data Matrix encode): clean-room exposure, work paused (D-1064)
+
+**What happened (28 Dec 2026).** Starting T3, I ran two web searches for public descriptions of Data Matrix ECC200 (symbol-size tables and the module placement). The search tool's result snippets, which it prints without a page being opened, included implementation code from sources on the 0.2.0 banned list: a docs.rs listing of Data Matrix placement code (functions named `utah` and `corner1`, with their module offsets), and TCPDF's `datamatrix.php` source, one listing on sources.debian.org. I did not open any of those pages, but I read the snippets. The `utah`/`corner` snippet is the module-placement routine itself.
+
+**What I did.** No Data Matrix code was written before or after. All Data Matrix work is paused. The exposure is reported to the coordinator for a decision (a fresh author for Data Matrix placement, or another remedy). Nothing from the snippets is used anywhere. Searches from here on are limited to named domains with prose descriptions (for example `allowed_domains`), never open web searches on implementation topics.
+
+**What is not affected.** The QR reader work (T2) uses no Data Matrix material and continues.
+
+## 0.2.0, T2 continued: full-resolution refinement (tuning photos and synthetic images only)
+
+**Diagnosis of the five tuning targets that read when cropped but not in the full photo** (black-box outlines from zxing-cpp; our pipeline run at the target):
+- **A24 (large QR):** a triple forms at the target and is tried, but fails.
+- **B16 (Micro QR):** its finder is found and tried, but fails.
+- **C11:** only 2 of its 3 finders are found on the reduced copy (about 1.7 px per module there).
+- **C18:** nothing is found on the reduced copy.
+- **C05:** its triple ranks 11th of 2,314 on page C.
+
+The crops read because a crop under 4 MP is searched at full resolution, while a photo over 4 MP is searched on a reduced copy. Each finder's centre and module size then come from a copy two or three times smaller, and the attempt samples the full image from them.
+
+**Rule 5 line (written before the change), T2-3: refine finders at full resolution before an attempt.** B-42/B-45: when detection ran on a reduced copy (scale > 1), each finder an attempt is about to use (the three of a QR triple, or a Micro QR finder) is re-measured in the full image: finder detection runs on a window of about eight estimated modules around it, and the nearest full-resolution finder (within 1.5 estimated modules, module size within 1.5×) replaces the estimate. If none is found, the estimate stays. Refinement runs only for candidates actually attempted, so its cost is bounded by L-4 and the rejection cap; each window's threshold is planned against L-11. Images at or under 4 MP (scale 1) are unchanged.
+
+**T2-3 measured.**
+- **(a) Replace each estimate with its full-resolution re-measure before the first attempt:** tuning 170 → 168 (gained B16 and C05, lost A05, B01, C08 and C02). Where the reduced copy's estimate was good, the re-measure (blurrier at full size, or a weaker core-led match) was worse. Not kept.
+- **(b) Second try only:** 171, but B01 was lost. Refinement overwrote the shared candidate list, so B01's Micro QR attempt started from a finder already refined for a failed QR triple. Not kept.
+- **(c) Second try from a separate cache (kept):** every first attempt uses the reduced copy's estimates, and the cached re-measures are used only on a second try after a failure. Tuning photos 170 → 172 (B16 and C05), none lost; camera corpus unchanged (all its images are under 4 MP, so refinement never runs); wrong reads 0. The memory plan counts the cache (450 bytes per component).
+
+**T2-3 tests first.** `FullResolutionRetryTests`: Micro QR M4 at 3.5 px, Micro QR M2 at 5 px and QR v2 at 2.5 px per module, blur 0.45 module, noise, in a 3,000 × 2,000 image (detection on a 2× reduced copy), at four placements each. With the T2 reader all three cases fail (0/4, 2/4 and 2/4 of the placements in the sweep); with T2-3 all pass. The sweep behind it (three codes, five module sizes, two blurs, three angles, four placements) showed gains only, no losses.
+
+**Held-out photos after T2-3, measured once for the record (not used for tuning).** Held-out 58.6 % → 60.1 % of 273 targets (zxing-cpp 65.9 %): 4 photos read 5 more targets and 1 photo (`SC_L2_0_crumpled_P1`, page C) reads 1 fewer; wrong reads 0. Tuning half: 2 photos read 2 more, none fewer (72.0 %). Photo reading time about 3 % longer. The held-out loss is reported, not investigated: looking into it would be tuning on the held-out half.
+
+## 0.2.0, t2d: retries after every first attempt (Checker F-1 on t2c, D-1071)
+
+**Finding (Checker D-1069), reproduced here.** On the Checker's synthetic `sheet-C-crumple-blur` (8.7 MP; made from our sheet C with its generator, seeded), at Thorough with the default 64 attempts, t2b reads C18 and t2c doesn't; with 96 attempts both do (Normal reads C18 in both at every budget). Cause: a T2-3 retry runs straight after its failed first attempt and spends the shared attempt and rejection budget before later candidates get their first attempt. (The Checker's `budget-probe-output.txt` in its evidence zip holds only "dotnet: command not found" for both runs; the table above is from my own run of the same image.)
+
+**Rule 5 line (written before the change), T2-3 revised.** B-45, L-4: a failed first attempt in an image detected on a reduced copy is recorded (its finder estimates and its pass's threshold) instead of retried at once. After every first attempt of the read, all passes, both polarities and all tiles, the recorded retries run in order on the budget that is left, each skipped if a symbol already read covers it or `MaxResults` is reached. So every candidate gets its first attempt within the same budget as before T2-3, and retries can't take a first attempt's place. Full-resolution re-measurements are cached per finder estimate. The retry list holds at most one entry per failed first attempt, so it is bounded by L-4 and the rejection cap. `ReadStats` counts the retries run.
+
+**t2d tests first.** `RetryBudgetTests` uses the Checker's `sheet-C-crumple-blur` as a fixture (pixels identical, recompressed losslessly to 759 KB; provenance in its folder's README). On t2c: the Thorough read misses C18 and the retries test fails (t2c doesn't count retries); Normal passes either way and guards. On t2d all three pass, and the T2-3 tests (`FullResolutionRetryTests`) still pass.
+
+**t2d measured.**
+- **The Checker's 35 synthetic sheets,** regenerated with its generator (`sheet-C-crumple-blur` byte-identical to its file), at Normal and Thorough. Against t2b: 0 codes lost, 5 gained, wrong reads 0 and 0. t2c was 1 lost, 4 gained.
+- **Camera corpus:** unchanged (QR 3,654, Micro QR 990, wrong 0).
+- **Tuning photos:** 171. That's t2b's 170 plus B16, none fewer than t2b. It's one below t2c: C05 on `SC_L1_0_crumpled_P1` was read by t2c's immediate retry, and its retry now waits until every first attempt is done, when the dense page C has used the budget. That is the intended order.
+- **Held-out, measured once for the record (not used for tuning):** 165 of 273 (60.4 %), against t2b 160 and t2c 164, with no photo reading fewer than in either; t2c's lost held-out target is read again. Wrong reads 0.
+
+## 0.2.0: shoot-2 sheets (D-1076, D-046)
+
+**Sources.** None new. The sheets reuse this repo's own generator and encoder; the rename script reads the EXIF capture time with a small parser written from the public structure of a JPEG APP1 "Exif" segment and a TIFF IFD (byte order, IFD0, the Exif IFD pointer 0x8769, DateTimeOriginal 0x9003, SubSecTimeOriginal 0x9291), which the 0.1.0 JPEG reader work already covered. No barcode or image-codec source was read.
+
+**What was built.** `tools/gen_photo_sheets.py --set=2` (new text for every code; same pages, versions, levels and module sizes; labels prefixed "S2"; the 160-shot list in capture order), `corpus/photo-sheets-2/` (sheets, manifest, shot list, `rename-shoot2.ps1`, README), and `S2_` support in `tools/bench_photos.py`.
+
+**Checked.**
+- Set 1 regenerates byte-identical (PDF, five PNGs, manifest). Set 2 regenerates byte-identical too.
+- Set 2 has the same 61 ids, formats, versions, levels and module sizes as set 1, and no code text in common with set 1.
+- The shot list has 160 unique names, P1 84 and P2 76, matching the plan's tables.
+- The rename script, under pwsh on 160 synthetic JPEGs (camera numbers out of capture order, pairs sharing a second, both EXIF byte orders): 0 out of order, copies byte-identical, originals kept. It copies nothing, and says why, for a wrong count, a non-JPEG, a photo without a capture time, a missing folder, or a non-empty `photos` folder.
+- The benchmark scores three set-2 sheet renders named `S2_...` as held out, with page C's structured-append message assembled; it refuses a folder mixing the shoots. All 200 shoot-1 names parse exactly as before, and the set-1 manifest loads identically.
+- No reader change. The gate is as for t2d.
+
+## 0.2.0: rectangular rendering (D-1099, D-051) and test rows (D-052)
+
+**Sources.** None new: the change is to this repo's own renderer code, found by Auditor-2's review of the Data Matrix API shape (S-1).
+
+**Failing first.** `RectangularMatrixTests` (13 cases) was written against an internal matrix-based entry with the old square layout still in place: all 13 failed. With width and height kept apart in `RenderLayout`, all 32 Rendering tests pass.
+
+**Unchanged output.** QR and Micro QR symbols rendered to SVG and PNG at module sizes 1 and 3 by the c1 build and by this build are byte-identical (16 files). The raster path is exercised by every decoder suite.
+
+**D-052.** The eight repeated rows were found from xUnit's duplicate-ID warnings in Arun's 0.1.0 run; with the fix no duplicate warning remains.
+
+## 0.2.0 T2-4: Micro QR second looks (D-053)
+
+**Sources.** None new. The finder geometry (a 7 × 7 pattern: 3 × 3 core, light ring, dark ring) and the ray method are this reader's own from 0.1.0 (TRACE §13); the change is how the ring edge and the axes are measured on one second look.
+
+**Diagnosis (tuning photos only).** B03, B08 and B13 at 45° in harsh light fail even when cropped, where zxing-cpp reads them at every scale. A scratch diagnostic (not shipped) showed:
+- the finder is found;
+- `Locate` returns no placement: the downward and upward rays came back NaN, because on the squashed axis (modules about 8 px against 15 px) the ring edge sits nearer than the search's start at 2.75 × 11.9 px;
+- with the edge found, the four-way ray sum still preferred 45° on a finder squashed to about half with blur-rounded corners.
+
+**What was tried, and measured on the camera corpus and the 96 tuning photos:**
+- **The new edge walk and smoothing for every finder:** +2 net on camera, but 14 camera images lost. Not kept.
+- **An immediate fallback when the first look gives no placement:** 997 on camera, but tuning B11 and B12 lost, through budget spent on junk finders before real codes' first attempts. Not kept.
+- **Deferred second looks** for every failed Micro QR finder, after every first attempt and retry (as D-045), with the minimum-sum axes. Then the second axis taken as a local minimum, because at squash 0.5 the smallest sum in the 60°–120° range sits at the range's edge. Kept.
+
+**Failing first.** `MicroSecondLookTests`: 5 squashed (0.5–0.6), keystoned, blurred, low-contrast M2 scenes, rotated 0°, 15°, −20° and 90°, plus a stats check. All 6 failed on c2. zxing-cpp reads the scenes.
+
+**Measured (kept version):**
+- **Camera:** Micro QR 990 → 1,002 (blur +2, light +5, noise +5), 0 lost; QR 3,654 unchanged; wrong 0.
+- **Tuning photos:** 171 → 174 (B03, B08, B13), none lost.
+- **Held-out, measured once and not tuned on:** 165 → 171 of 273 (62.6 %), no photo reading fewer, wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46.
+
+## 0.2.0 T2-5: timing walks under strong perspective (D-054)
+
+**Sources.** None new. The timing patterns (row 6 and column 6 alternating between the finders, n − 14 one-module runs) and the least-squares homography are this reader's own from 0.1.0 (TRACE §15, B-48 (2)); the finder's run structure from its centre (core, light ring, dark ring, separator) is the published finder description already used for detection.
+
+**Diagnosis (tuning photos only).** zxing-cpp's corner positions (black box) gave crops of A03, A16, A22, A24 and D02; ours failed on each crop. A scratch diagnostic (not shipped) showed, for A22 and A24:
+- the right triple is found and the version estimate is right (v10, v20);
+- neither timing count succeeded: the walk started light, in the separator, because the offset was 3 × the average module size while the near finder's modules are 1.4 times the far ones;
+- the cheap gate scored 0.33–0.59 at the right version through the finder-centre basis, and 1.00 through a homography from the true corners, so the map, not the sampling, was wrong.
+
+On the full A24 photo the column walk also broke on a one-sample fleck at the last module (87 runs, an invalid size); the speck rule fixes that.
+
+**Not touched here.** A16 (one finder heavily defocused and not detected), A03 (walks count v3 correctly; decoding still fails), D02 (v40, the row walk breaks on damage) and page C remain for later.
+
+**Failing first.** `PerspectiveTimingTests`: QR v10-M and v20-H placed on the two photo quads (geometry only, scaled 0.35 and 0.5, turned 0–3 quarter turns, blur 0–2, noise 3): all 11 cases failed on c3; a probe over 48 such scenes went from 26 to 47 read, none lost. The speck test failed with the speck rule disabled. Walk refusal and outer-ring position tests added.
+
+**Measured:**
+- **Camera:** QR 3,654 → 3,670 (perspective 430 → 445, light 504 → 505), 16 images gained, 0 lost; Micro QR 1,002 unchanged; wrong 0.
+- **Tuning photos:** 174 → 176 (A22, A24), none lost.
+- **Held-out, measured once and not tuned on:** 171 → 173 of 273 (63.4 %; A09 and A22 at 30°), no photo reading fewer, wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46; long misdecode run 39/39.
+
+## 0.2.0 T2-6 and T2-7: lenient finder confirmation and squashed timing runs (D-055, D-056)
+
+**Sources.** None new. The finder's run structure (1 : 1 : 3 : 1 : 1) and the timing pattern are the descriptions already used (TRACE §10, §15); a line parallel to the centre line within the core crosses the same rings.
+
+**Diagnosis (tuning photos only; scratch diagnostics, not shipped).**
+- **A16.** On a crop, the near-side finder had a whole ring (area 2,775 px) and core (581 px), ratio 0.21 and centred, but the run test failed. At full resolution a one-pixel fleck split the core run (12 then 1 light then 1 dark). At the reduced detection scale (1/2 and 1/3) the bottom of the outer ring was broken by glare exactly on the centre column, so the vertical run went light for 16 px into the data. Lines 0.6–1.0 module to the side pass, and the finder is then found at every scale.
+  - On the full photo, all three of A16's finders are now found and grouped correctly (v25). But neither timing walk counts: the defocus spreads the timing modules into runs of 1.5–3 modules. The basis gate stays at 0.47–0.53. **A16 is not read by c5.**
+- **A03.** The right triple is found. The column walk counts v3; the row walk alternates cleanly (17 runs) but its runs measure 1.1–1.8 finder modules, because the symbol is squashed to about 0.65 and the finders' module size comes from their area. With D-056 both walks count v3 and the timing-tracked map scores 1.00, but decoding still fails. **A03 is not read by c5**; the decode step is next.
+- **D02** (v40): not reached in c5. The row walk breaks on damage (c4 TRACE); unchanged.
+
+**First version, rejected.** Letting a lenient confirmation claim its core, so it replaced the core-led candidate there, lost camera image qr-noise-5-063: same three candidates, but the ring-confirmed centre and size differed from the core-led ones and the one attempt was rejected. The deferred form keeps every strict and core-led find unchanged.
+
+**Failing first.**
+- `LenientFinderTests`: a QR v2 with one finder damaged by a gap in the outer ring on its centre column or row, a fleck in the core crossing the centre row, or a gap and a fleck together. All 8 damaged cases (read, and detector finds-and-ranks) failed on c4; the whole-finder guard passes on both.
+- `SquashedTimingTests`: a v3 timing pattern with modules 12 × 4 and 10 × 4 failed on c4's walk; 4 × 12 and the joined-run refusal pass on both.
+
+**Measured:**
+- **Camera:** QR 3,670 → 3,706 (noise 271 → 302, light 505 → 509, perspective 445 → 446), 36 images gained, 0 lost; Micro QR 1,002 → 1,009 (noise 77 → 84), 0 lost; wrong 0.
+- **Tuning photos:** 176 → 178 (C11 in SC_L2_45, C18 in SC_L3_0_crumpled), none lost; zxing-cpp also reads 178 of the 239.
+- **Held-out, measured once and not tuned on:** 173 → 177 of 273 (64.8 %; zxing-cpp 65.9 %), wrong 0.
+  - Gains in A09, A17, SC_L1_0 and SC_L3_45 (two in SC_L3_45). (Corrected in c6: the c5 text also listed SC_L2_45 and SC_L3_0_crumpled, which are tuning photos; the held-out total of 177 was right.)
+  - **One held-out code is lost: A14 in A14_L1_45_far_P2.** Under the held-out rule I have not looked at why. Reported to the coordinator.
+- **Fuzz and misdecode at 5×:** 46/46; long misdecode run 39/39.
+
+## 0.2.0 T2-8: the timing-corrected map (D-058)
+
+**Sources.** None new: the timing patterns (TRACE §15), the alignment pattern position (TRACE §14) and the homography (B-48 (2)) are already this reader's. The correction is linear interpolation of measured residuals.
+
+**Diagnosis (tuning photo A03; notes in `claude/barcodes-0.2.0-a03-findings-2026-12-28.md`).**
+- The format information read exactly (Q, mask 3) from every grid.
+- Compared with the same text encoded by our own encoder, the grids had 73–118 wrong modules out of 841.
+- The anchored map's corners matched the black-box corners to about 2 px, but it fitted the timing patterns at only 0.38. The timing-tracked map drifted 2 modules at the far corner.
+- Module-mean decisions on three maps (scratch only): tracked 119–128 wrong, anchored 117–127, timing-corrected **9–11**.
+
+**First version, rejected.** Always putting the corrected map first lost camera image qr-scale-0-041. Requiring a timing fit at least 0.1 better than the anchored map loses nothing.
+
+**Failing first.** `TimingCorrectedMapTests`: a v5-Q code wrapped round a cylinder of radius 0.6 × its width (module 6 and 9 px; axis 0°, 30° and 90°; each without blur and with blur 1.5). All 6 cases failed on c5. A probe over 96 such scenes went from 85 to 96 read, none lost. The exactness test (finder centres, alignment, every walked module) and the length refusal are controls.
+
+**Measured:**
+- **Camera:** QR 3,706 and Micro QR 1,009, the same images as c5; wrong 0.
+- **Tuning photos:** 178 → 180 (A03; C04 in SC_L1_0_crumpled), none lost.
+- **Held-out, measured once and not tuned on:** 177 → 178 of 273 (65.2 %; zxing-cpp 65.9 %; the gain is in SC_L2_0_crumpled), no photo fewer than c5, wrong 0. The A14 loss against c4 still stands (D-057, ruling open).
+- **Fuzz and misdecode at 5×:** 46/46; long misdecode run 39/39.
+
+## 0.2.0 T2-9: affine fallback at the timing gates (D-059)
+
+**Sources.** None new.
+
+**Which misses to work on.** zxing-cpp (black box) was run over the 4,480 camera-corpus QR images:
+- it reads 3,285; c6 reads 3,706;
+- only 13 images are read by zxing-cpp and not by c6: light 11, noise 1, perspective 1;
+- every other c6 miss is missed by zxing-cpp too.
+
+So the camera-corpus work here targets those 13.
+
+**Diagnosis (camera corpus, synthetic).**
+- **qr-light-6-000** (v1, a hard shadow edge across the code): the three finder centres were right to a pixel against the black-box corners.
+  - The affine map fitted the timing patterns at 1.00; the basis, with its fourth point from the finder edges, at 0.50. Its far corner was 21 px off.
+  - Through the black-box corners the fit is also 1.00.
+- **The lost image in the first version (qr-noise-4-057, v15):** with the basis replaced by the affine map, the alignment search started from it and found a point whose anchored map fitted 0.99 instead of 1.00, and the decode failed. The kept rule never replaces the basis; it only rescues versions that were skipped.
+
+**D02 (v40, tuning photo), not changed.**
+- The right triple is found, and its finders are correct against the black-box corners.
+- The column walk alternates well except one blurred spot (a 2.7-module run).
+- The row walk starts clean but meets runs of 4–6 modules after about 20 modules: the 1,050 px timing line bends away from the straight line between the two finders' rings.
+- A walk anchored piecewise on the alignment patterns that sit on row 6 and column 6 (v40 has five on each) is the likely fix; it is planned, not written.
+
+**Failing first.** `EdgeCornerFallbackTests` (in the conformance project, which holds the corpus generator) reads 9 of the gained camera cases: light 5/11, 6/0, 6/49, 7/18; noise 3/8, 3/27, 4/3, 4/18; scale 0/29. All 9 fail on c6. Probes with synthetic hard shadows, uneven light and vignette in the decoder tests read the same on c6 and c7 (109 of 160), so the corpus cases are the failing-first evidence.
+
+**Measured:**
+- **Camera:** QR 3,706 → 3,737 (light 509 → 514, noise 302 → 327, scale 559 → 560), 31 gained, 0 lost; Micro QR 1,009, same images; wrong 0.
+- **zxing-cpp-only images:** 13 → 8 (light 5/21, 5/35, 6/11, 6/14, 6/24, 6/40, 6/41; perspective 5/48). c7 now reads 460 camera images that zxing-cpp misses.
+- **Tuning photos:** 180, the same codes.
+- **Held-out, measured once and not tuned on:** 178 → 179 of 273 (65.6 %; zxing-cpp 65.9 %; the gain is in SC_L2_0_crumpled), no photo fewer than c6, wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46; long misdecode run 39/39.
+
+## 0.2.0 T2-10: two-finder inference (D-060)
+
+**Sources.** None new: three finders at three corners of a square symbol is the published structure already used by grouping (B-43).
+
+**Diagnosis (camera corpus, synthetic).** Of the 8 images zxing-cpp reads and c7 did not, the first detection pass found only two finders in 6 (light 5/21, 6/11, 6/14, 6/24, 6/40 and 5/35; in 5/35 and 6/41 a later pass grouped a triple that failed). In qr-light-6-040 (v1) the image shows the third finder sitting exactly on a hard shadow edge. c8 reads 5 of the 8 (light 5/21, 5/35, 6/11, 6/14, 6/24); 6/40, 6/41 and perspective 5/48 remain.
+
+**Design choices.**
+- Run last, like the second looks, so it uses only budget nothing else needs.
+- Placements are ordinary attempts, so the timing walks and gates reject wrong ones as for any triple.
+- Bounded by the best 4 unused finders per pass, one try per pair across passes, and at most 24 placements per read.
+  - Without the 24 cap and with 6 finders, the gains were the same (38).
+  - The damaged-codes fuzz test took 45 s with or without the cap, so the cost is per placement, not in their number.
+
+**Failing first.** `PairInferenceTests`: QR v1, 2, 3, 5, 7 and 10 with one finder (top-left, top-right or bottom-left in turn) painted out, turned 0° to 50°. All 6 fail on c7. The whole-symbol control checks that no inference runs when a triple reads.
+
+**Measured:**
+- **Camera:** QR 3,737 → 3,775 (light 514 → 533, noise 327 → 346), 38 gained, 0 lost; Micro QR 1,009, same images; wrong 0.
+- **zxing-cpp-only images:** 8 → 3 (light 6/40 and 6/41, perspective 5/48). c8 reads 493 that zxing-cpp misses.
+- **Tuning photos:** 180, the same codes.
+- **Held-out, measured once and not tuned on:** 179 → 180 of 273 (65.9 %, level with zxing-cpp; the gain is D02 in D02_L2_0_near_P2), no photo fewer than c7, wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46 (57 s, was 35 s); long misdecode run 39/39.
+- **Cost:** camera-corpus run 61.5 s → 63.9 s.
+
+## 0.2.0 T2-11: one-walk rescue and shadow split (D-067, D-068)
+
+**Sources.** Nothing new. The homography least-squares fit, the timing walks and the timing check are the reader's own (B-44, D-054). Otsu's threshold is the published method already used for the global pass (Otsu 1979; B-41). That a symbol's quiet zone is light is the published structure.
+
+**Diagnosis (camera corpus, synthetic; tuning photos only for checks).**
+- **perspective 5/48 (v20).** The row walk counted 97 modules. The column walk found 77 runs with merged ones near the far finder (2.8 px modules), so it failed, and nudging its ends by up to 0.6 modules did not help. With one walk, the basis map fitted the timing at 0.54, below the cheap gate.
+- **light 6/40 (v1) and 6/41 (v2).** The three-finder map fits the timing patterns at 1.00, but a hard shadow edge crosses the symbol. Comparing the sampled grid with the symbol encoded from the corpus text:
+  - for 6/40, 25 modules were wrong by block threshold and 3 by neighbourhood;
+  - for 6/41, 43 and 13;
+  - every wrong module was a light one in the shadow, next to the edge.
+  - With the edge split off, both had 0 wrong.
+
+**Design choices.**
+- **One-walk rescue (D-067):**
+  - It only rescues versions the cheap gate turns away. A first version used it as the tracked map whenever one walk counted, and lost A15 in A15_L1_45_far_P2 (tuning), because the search fits only the timing lines.
+  - It must meet the full timing check, not just the cheap gate.
+- **Shadow split (D-068):**
+  - It runs last, so a code read before is read exactly as before.
+  - The edge is found from the sharpest rise and fall, not from the split that best separates two levels, because the latter cut through the middle of a light gradient on 6/40.
+  - Each edge is judged against its own brighter side, not the brightest sample of the ring. The brightest-sample version missed 6/40 when the map moved by a third of a pixel.
+- **Tried and dropped:** one Otsu threshold for the whole symbol (91 wrong on 6/40); finer block thresholds (6/40 reads with 4-px blocks, 6/41 never below 8 wrong); nudged walk ends.
+
+**Failing first.**
+- `OneWalkAndShadowTests` (Conformance, camera corpus): perspective 5/9, 5/48, 6/11, 6/33, 7/18 and 7/42; light 6/41, 7/1, 7/5, 7/20 and 7/50; noise 4/19. **All 12 fail on c8** and pass here.
+- `ShadowSidesTests` (Decoders): a hard shadow is found and splits the modules along its line; even light and a smooth 55 % gradient give no edge. These test a new internal method, so they do not compile on c8.
+
+**Measured:**
+- **Camera QR:** 3,775 → 3,812, 37 gained, 0 lost; wrong 0.
+  - Perspective 446 → 471.
+  - Light 533 → 544.
+  - Noise 346 → 347.
+  - Micro QR 1,009.
+- **zxing-cpp-only images:** 3 → 1 (light 6/40).
+- **Tuning photos:** 180, the same codes.
+- **Held-out, measured once and not tuned on:** 180 of 273 (65.9 %). All 200 photos read the same codes as c8. Wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46. Long misdecode run 39/39. Imaging mutation at 5×: 9/9.
+- **Cost:**
+  - The camera QR run took 71.6 s and 63.9 s on c8, and 63.2 s and 62.5 s here (two runs each, alternating).
+  - 40 photos took 11.8 s and 11.6 s on c8, and 11.5 s and 11.5 s here.
+  - The damaged-codes fuzz test took 14 s on c8 and 16 s here.
+
+## 0.2.0 T2-12: shadow split with the map moved (D-069)
+
+**Sources.** None new.
+
+**Diagnosis (camera corpus, synthetic).** light 6/40 (v1, 4-px modules) was the last image zxing-cpp reads and c9 did not.
+- The shadow split reads it on the map from the finder centres (0 wrong modules).
+- The reader's two maps were 0.3–0.6 px off at the far corner.
+- Moving that map by up to half a pixel changed the count of wrong modules from 0 to 5, all of them next to the shadow edge.
+- v1-L corrects 2 errors with the misdecode reserve (B-47a).
+
+**Design choices.**
+- Only up to v6, where the map rests on the finder centres and at most one alignment pattern.
+- Only the best map, and only when it shows a shadow edge. 8 moves of 0.2 module (u, v and both diagonals), after every other grid.
+- Tried and dropped: the shadow split on the locally shifted map (`ShiftedModuleMap`), which did not read 6/40.
+
+**Failing first.** `OneWalkAndShadowTests.ReadsASmallSymbolAcrossAHardShadowEdgeWithTheMapMoved`: light 6/1, 6/40 and 7/40. All 3 fail on c9 and pass here.
+
+**Measured:**
+- **Camera QR:** 3,812 → 3,815, 3 gained, 0 lost; Micro QR 1,009; wrong 0.
+- **zxing-cpp-only images:** 1 → 0. We read 530 images that zxing-cpp misses.
+- **Tuning photos:** 180, the same codes.
+- **Held-out, measured once and not tuned on:** 180 of 273 (65.9 %). All 200 photos read the same codes as c9. Wrong 0.
+- **Fuzz and misdecode at 5×:** 46/46. Long misdecode run 39/39.
+- **Cost:**
+  - The camera QR run took 72.1 s and 64.5 s on c9, and 69.6 s and 62.7 s here.
+  - 40 photos took 12.4 s and 12.1 s on c9, and 11.7 s and 12.1 s here.
+  - The damaged-codes fuzz test took 12 s.
+
+## 0.2.0 final cut (D-070)
+
+**Sources.** None new. The Data Matrix files were not opened by the cutter: unpacked, hashed (`datamatrix-files.sha256`, all 182 intact), built and tested only.
+
+**Union.** c10 (`799aabc2`) plus the Data Matrix zip `1d963be8…` (D-1186) gives `8d2ef05d`: 174 added and 8 modified against c10, no file in common with c10's 48. The 8 modified files are the shared ones the hand-off lists. The earlier zip `093997a8…` gave `a1600fb0` (reproduced by Auditor-2, D-1179); the new one differs only in `07-0.2.0-datamatrix.md`, `CLEANROOM.md` and `TEST-PLAN.md`, which now record Arun's decisions, so the union differs in those three files and nothing else. On c7 the new zip gives `1cf5f255`, as its hand-off states.
+
+**Release changes**, all to the cutter's own or shared hand-written files:
+- `Directory.Build.props`: version 0.2.0;
+- CHANGELOG `[0.2.0]`, with the Data Matrix section as the hand-off wrote it;
+- DECISIONS D-061 to D-066 (Arun, D-1182; the Data Matrix author's record cites the same decisions as D-1183) and D-070;
+- README, the Encoders and Rendering csproj descriptions, `SOURCES.md`, `docs/README.md`;
+- the new `08-0.2.0-benchmark.md`;
+- the page-C fix in `corpus/photo-sheets-2/README.md`.
+
+No reader or encoder code changed after the union.
+
+**Final measurement, once, on this tree:**
+- **Camera:** QR 3,815 of 4,480, Micro QR 1,009 of 1,280. Every image the same as c10 (QR) and c8 (Micro QR). Wrong 0.
+- **Photos (shoot 1):** held-out 180 of 273 (65.9 %) and tuning 180 of 239. Every one of the 200 photos the same as c10. Wrong 0.
+- **zxing-cpp 3.2.2:** reads no QR camera image that we miss, and 15 Micro QR images.
+
+**A14 (D-066):** accepted on record. Looked into after the shoot-2 seal, by `A14-FOLLOWUP-PLAN-barcodes-0.2.0.md`.
+

@@ -14,6 +14,7 @@ public enum BarcodeFormat
 |---|---|
 | `QrCode` | QR Code Model 2, versions 1 to 40. |
 | `MicroQrCode` | Micro QR Code, versions M1 to M4. |
+| `DataMatrix` | Data Matrix ECC 200, square and rectangular sizes. |
 
 ---
 

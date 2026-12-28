@@ -3,7 +3,7 @@
   <PropertyGroup>
     <AssemblyName>Chuvadi.Barcodes.Encoders</AssemblyName>
     <RootNamespace>Chuvadi.Barcodes.Encoders</RootNamespace>
-    <Description>QR Code Model 2 (versions 1–40, all modes, ECI, GS1 and AIM FNC1, structured append) and Micro QR (M1–M4) encoders, written from public descriptions of the format.</Description>
+    <Description>QR Code Model 2 (versions 1–40, all modes, ECI, GS1 and AIM FNC1, structured append), Micro QR (M1–M4) and Data Matrix ECC 200 (square and rectangular) encoders, written from public descriptions of the formats.</Description>
   </PropertyGroup>
 
   <ItemGroup>

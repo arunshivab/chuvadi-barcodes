@@ -32,7 +32,7 @@ Gets the module grid, without quiet zone.
 int QuietZoneModules
 ```
 
-Gets the quiet zone the symbology requires on every side, in modules (4 for QR Code, 2 for Micro QR Code).
+Gets the quiet zone the symbology requires on every side, in modules (4 for QR Code, 2 for Micro QR Code, 1 for Data Matrix). It is the minimum; in print, a larger quiet zone, set in the renderer's options, is often safer.
 
 ---
 

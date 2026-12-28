@@ -98,13 +98,21 @@ public sealed class ReaderLimitsTests
         }
 
         LuminanceImage image = LuminanceImage.FromGray8(pixels, size, size, size);
-        _ = BarcodeReader.Read(image, new ReadOptions { Effort = ReadEffort.Fast });
+        ReadLimits limits = ReadLimits.Default;
         Stopwatch watch = Stopwatch.StartNew();
-        IReadOnlyList<BarcodeResult> results = BarcodeReader.Read(image);
+        ReadStats stats = ReadStatsTests.Read(image, new ReadOptions());
         watch.Stop();
-        results.Should().BeEmpty();
-        // Typically under 2 s; the limit allows for a busy shared runner (D-037). Without the caps the
-        // 10,000 candidates would take minutes, so the test still catches a missing bound.
+
+        // The bounds, by count (0.2.0 T1, D-041).
+        stats.Results.Should().Be(0);
+        stats.Passes.Should().OnlyContain(p => p.CandidatesGrouped == Math.Min(p.CandidatesFound, limits.MaxFinderCandidates), "L-3");
+        stats.Passes.Should().Contain(p => p.CandidatesGrouped == limits.MaxFinderCandidates, "the flood fills L-3");
+        stats.Passes.Should().OnlyContain(p => p.GroupingEvaluations <= limits.MaxGroupingEvaluations, "L-10");
+        stats.Attempts.Should().BeLessThanOrEqualTo(limits.MaxSymbolAttempts, "L-4");
+        stats.Rejections.Should().BeLessThanOrEqualTo(limits.MaxSymbolAttempts * 16, "L-4 rejections");
+
+        // And the clock: typically under 2 s; 10 s allows for a busy shared runner and still fails a
+        // real slowdown (D-037, kept alongside the counts by D-043).
         watch.ElapsedMilliseconds.Should().BeLessThan(10_000, "bounded by L-3, L-4 and L-10");
     }
 

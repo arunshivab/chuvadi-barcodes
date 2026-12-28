@@ -15,8 +15,13 @@ public sealed class CleanImageTests
         TheoryData<int, int> data = [];
         for (int v = 1; v <= 40; v++)
         {
-            data.Add(v, v <= 10 ? 4 : v <= 25 ? 3 : 2);
-            data.Add(v, (v % 5) + 2);
+            // Two different module sizes per version. Where the second formula gives the first size
+            // again (v 2, 7, 11, 16, 21, 30, 35, 40), take the next size up, so no row is a duplicate
+            // that xUnit would skip.
+            int first = v <= 10 ? 4 : v <= 25 ? 3 : 2;
+            int second = (v % 5) + 2;
+            data.Add(v, first);
+            data.Add(v, second == first ? first + 1 : second);
         }
 
         return data;

@@ -16,26 +16,33 @@ public static class RasterRenderer
     public static LuminanceImage Render(MatrixSymbol symbol, RasterRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(symbol);
+        return Render(symbol.Matrix, symbol.QuietZoneModules, options, cancellationToken);
+    }
+
+    /// <summary>Renders a module grid of any width and height (square or rectangular).</summary>
+    internal static LuminanceImage Render(BitMatrix matrix, int symbolQuietZone, RasterRenderOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
         options ??= RasterRenderOptions.Default;
         ArgumentNullException.ThrowIfNull(options.Limits, nameof(options));
-        RenderLayout layout = RenderLayout.Create(symbol, options.ModuleSize, options.QuietZone);
+        RenderLayout layout = RenderLayout.Create(matrix, symbolQuietZone, options.ModuleSize, options.QuietZone);
         layout.RequirePixels(options.Limits);
-        int side = (int)layout.PixelSide;
-        byte[] pixels = new byte[side * side];
-        BitMatrix matrix = symbol.Matrix;
-        for (int y = 0; y < side; y++)
+        int width = (int)layout.PixelWidth;
+        int height = (int)layout.PixelHeight;
+        byte[] pixels = new byte[width * height];
+        for (int y = 0; y < height; y++)
         {
             if ((y & 63) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            for (int x = 0; x < side; x++)
+            for (int x = 0; x < width; x++)
             {
-                pixels[(y * side) + x] = layout.IsDark(matrix, x, y) ? (byte)0 : (byte)255;
+                pixels[(y * width) + x] = layout.IsDark(matrix, x, y) ? (byte)0 : (byte)255;
             }
         }
 
-        return LuminanceImage.FromOwnedBuffer(pixels, side, side);
+        return LuminanceImage.FromOwnedBuffer(pixels, width, height);
     }
 }
