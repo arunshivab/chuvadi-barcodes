@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -81,8 +82,22 @@ public sealed class ThoroughTests
             }
         }
 
+        ReadLimits limits = ReadLimits.Default;
         Stopwatch watch = Stopwatch.StartNew();
-        BarcodeReader.Read(LuminanceImage.FromGray8(pixels, width, height, width), new ReadOptions { Effort = ReadEffort.Thorough }).Should().BeEmpty();
-        watch.Elapsed.TotalSeconds.Should().BeLessThan(60);
+        ReadStats stats = ReadStatsTests.Read(LuminanceImage.FromGray8(pixels, width, height, width), new ReadOptions { Effort = ReadEffort.Thorough });
+        watch.Stop();
+
+        // By count (0.2.0 T1, D-041): 3 passes and 15 tiles (5 × 3 of 2,000 px, 400 overlap) per polarity,
+        // all sharing one attempt budget.
+        stats.Results.Should().Be(0);
+        stats.Passes.Count(p => !p.Tile).Should().Be(6);
+        stats.Passes.Count(p => p.Tile).Should().Be(30);
+        stats.Passes.Should().OnlyContain(p => p.CandidatesGrouped == Math.Min(p.CandidatesFound, limits.MaxFinderCandidates), "L-3");
+        stats.Passes.Should().OnlyContain(p => p.GroupingEvaluations <= limits.MaxGroupingEvaluations, "L-10");
+        stats.Attempts.Should().BeLessThanOrEqualTo(limits.MaxSymbolAttempts, "L-4, for the whole image");
+        stats.Rejections.Should().BeLessThanOrEqualTo(limits.MaxSymbolAttempts * 16, "L-4 rejections, for the whole image");
+
+        // The clock only catches a hang (Auditor-2 measured about 6 s for this image).
+        watch.Elapsed.TotalSeconds.Should().BeLessThan(60, "hang backstop");
     }
 }

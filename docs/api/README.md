@@ -16,6 +16,8 @@ python tools/gen_api_docs.py
 | [BarcodeFormats](Core/BarcodeFormats.md) | enum | A set of symbologies, used to choose which formats a reader looks for. |
 | [BarcodeLimitExceededException](Core/BarcodeLimitExceededException.md) | class | Thrown when an input passes one of the configured safety limits. |
 | [BitMatrix](Core/BitMatrix.md) | class | An immutable rectangular grid of modules. `true` means dark. |
+| [DataMatrixFnc1Mode](Core/DataMatrixFnc1Mode.md) | enum | FNC1 use in a Data Matrix symbol. |
+| [DataMatrixSize](Core/DataMatrixSize.md) | class | A Data Matrix ECC 200 symbol size. |
 | [ImageDecodeWarning](Core/ImageDecodeWarning.md) | record | Something an image decoder did not decode, reported instead of being dropped silently (Rule 5 T5-16). |
 | [ImageDecodeWarningKind](Core/ImageDecodeWarningKind.md) | enum | What an `ImageDecodeWarning` reports. |
 | [ImageTrailerContent](Core/ImageTrailerContent.md) | enum | What ignored trailing data was recognised as. |
@@ -55,6 +57,15 @@ python tools/gen_api_docs.py
 |---|---|---|
 | [BarcodeEncodingException](Encoders/BarcodeEncodingException.md) | class | Thrown when data cannot be encoded as asked. |
 | [BarcodeEncodingFailure](Encoders/BarcodeEncodingFailure.md) | enum | Why an encode call failed. |
+| [DataMatrixCharacterSet](Encoders/DataMatrixCharacterSet.md) | enum | How the text overload of the Data Matrix encoder turns characters into bytes. |
+| [DataMatrixEncodeOptions](Encoders/DataMatrixEncodeOptions.md) | record | Options for `DataMatrixEncoder`. |
+| [DataMatrixEncoder](Encoders/DataMatrixEncoder.md) | class | Encodes data as Data Matrix ECC 200 symbols. |
+| [DataMatrixLeftoverHandling](Encoders/DataMatrixLeftoverHandling.md) | enum | What `DataMatrixEncoder` does with leftovers: characters at the end of an explicit segment that its encodation can't finish there. |
+| [DataMatrixMacro](Encoders/DataMatrixMacro.md) | enum | The message header and trailer a Data Matrix symbol can carry as one codeword. |
+| [DataMatrixSegment](Encoders/DataMatrixSegment.md) | class | One explicit data segment of a Data Matrix symbol. |
+| [DataMatrixSegmentMode](Encoders/DataMatrixSegmentMode.md) | enum | The kind of a `DataMatrixSegment`. |
+| [DataMatrixShape](Encoders/DataMatrixShape.md) | enum | Which Data Matrix sizes the encoder may choose from. |
+| [DataMatrixSymbol](Encoders/DataMatrixSymbol.md) | class | An encoded Data Matrix symbol. |
 | [MicroQrEncodeOptions](Encoders/MicroQrEncodeOptions.md) | record | Options for `MicroQrEncoder`. |
 | [MicroQrEncoder](Encoders/MicroQrEncoder.md) | class | Encodes data as Micro QR Code symbols (M1–M4). |
 | [MicroQrSymbol](Encoders/MicroQrSymbol.md) | class | An encoded Micro QR Code symbol. |

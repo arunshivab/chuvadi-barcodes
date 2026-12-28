@@ -8,4 +8,7 @@ public enum BarcodeFormat
 
     /// <summary>Micro QR Code, versions M1 to M4.</summary>
     MicroQrCode = 2,
+
+    /// <summary>Data Matrix ECC 200, square and rectangular sizes.</summary>
+    DataMatrix = 4,
 }

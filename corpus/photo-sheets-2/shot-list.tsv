@@ -1,0 +1,161 @@
+# phone	shot	sheet	target	light	angle	distance	extra	file name	note
+P1	1	page A1	A01	L1	45	near		S2_A01_L1_45_near_P1.jpg	
+P1	2	page A1	A02	L1	45	near		S2_A02_L1_45_near_P1.jpg	
+P1	3	page A1	A03	L1	45	near		S2_A03_L1_45_near_P1.jpg	
+P1	4	page A1	A04	L1	45	near		S2_A04_L1_45_near_P1.jpg	
+P1	5	page A1	A05	L1	45	near		S2_A05_L1_45_near_P1.jpg	
+P1	6	page A1	A06	L1	45	near		S2_A06_L1_45_near_P1.jpg	
+P1	7	page A1	A07	L1	45	near		S2_A07_L1_45_near_P1.jpg	
+P1	8	page A1	A08	L1	45	near		S2_A08_L1_45_near_P1.jpg	
+P1	9	page A1	A09	L1	45	near		S2_A09_L1_45_near_P1.jpg	
+P1	10	page A1	A10	L1	45	near		S2_A10_L1_45_near_P1.jpg	
+P1	11	page A1	A11	L1	45	near		S2_A11_L1_45_near_P1.jpg	
+P1	12	page A1	A12	L1	45	near		S2_A12_L1_45_near_P1.jpg	
+P1	13	page A2	A13	L1	45	near		S2_A13_L1_45_near_P1.jpg	
+P1	14	page A2	A14	L1	45	near		S2_A14_L1_45_near_P1.jpg	
+P1	15	page A2	A15	L1	45	near		S2_A15_L1_45_near_P1.jpg	
+P1	16	page A2	A16	L1	45	near		S2_A16_L1_45_near_P1.jpg	
+P1	17	page A2	A17	L1	45	near		S2_A17_L1_45_near_P1.jpg	
+P1	18	page A2	A18	L1	45	near		S2_A18_L1_45_near_P1.jpg	
+P1	19	page A2	A19	L1	45	near		S2_A19_L1_45_near_P1.jpg	
+P1	20	page A2	A20	L1	45	near		S2_A20_L1_45_near_P1.jpg	
+P1	21	page A2	A21	L1	45	near		S2_A21_L1_45_near_P1.jpg	
+P1	22	page A2	A22	L1	45	near		S2_A22_L1_45_near_P1.jpg	
+P1	23	page A2	A23	L1	45	near		S2_A23_L1_45_near_P1.jpg	
+P1	24	page A2	A24	L1	45	near		S2_A24_L1_45_near_P1.jpg	
+P1	25	page A1	A03	L1	0	near	curl	S2_A03_L1_0_near_curl_P1.jpg	page wrapped round a bottle or tin, code on the curve
+P1	26	page A1	A07	L1	0	near	soft	S2_A07_L1_0_near_soft_P1.jpg	tap to focus beside the code, not on it
+P1	27	page A1	A11	L1	0	near	curl	S2_A11_L1_0_near_curl_P1.jpg	page wrapped round a bottle or tin, code on the curve
+P1	28	page A2	A15	L1	0	near	soft	S2_A15_L1_0_near_soft_P1.jpg	tap to focus beside the code, not on it
+P1	29	page A2	A19	L1	0	near	curl	S2_A19_L1_0_near_curl_P1.jpg	page wrapped round a bottle or tin, code on the curve
+P1	30	page A2	A23	L1	0	near	soft	S2_A23_L1_0_near_soft_P1.jpg	tap to focus beside the code, not on it
+P1	31	page D	D01	L1	0	near		S2_D01_L1_0_near_P1.jpg	
+P1	32	page D	D02	L1	30	near		S2_D02_L1_30_near_P1.jpg	
+P1	33	page C	SC	L1	0			S2_SC_L1_0_P1.jpg	whole page C
+P1	34	page C	SC	L1	30			S2_SC_L1_30_P1.jpg	whole page C
+P1	35	page C	SC	L1	45			S2_SC_L1_45_P1.jpg	whole page C
+P1	36	page C	SC	L1	0		crumpled	S2_SC_L1_0_crumpled_P1.jpg	whole crumpled page C
+P1	37	page B	B01	L2	45	near		S2_B01_L2_45_near_P1.jpg	
+P1	38	page B	B02	L2	45	near		S2_B02_L2_45_near_P1.jpg	
+P1	39	page B	B03	L2	45	near		S2_B03_L2_45_near_P1.jpg	
+P1	40	page B	B04	L2	45	near		S2_B04_L2_45_near_P1.jpg	
+P1	41	page B	B05	L2	45	near		S2_B05_L2_45_near_P1.jpg	
+P1	42	page B	B06	L2	45	near		S2_B06_L2_45_near_P1.jpg	
+P1	43	page B	B07	L2	45	near		S2_B07_L2_45_near_P1.jpg	
+P1	44	page B	B08	L2	45	near		S2_B08_L2_45_near_P1.jpg	
+P1	45	page B	B09	L2	45	near		S2_B09_L2_45_near_P1.jpg	
+P1	46	page B	B10	L2	45	near		S2_B10_L2_45_near_P1.jpg	
+P1	47	page B	B11	L2	45	near		S2_B11_L2_45_near_P1.jpg	
+P1	48	page B	B12	L2	45	near		S2_B12_L2_45_near_P1.jpg	
+P1	49	page B	B13	L2	45	near		S2_B13_L2_45_near_P1.jpg	
+P1	50	page B	B14	L2	45	near		S2_B14_L2_45_near_P1.jpg	
+P1	51	page B	B15	L2	45	near		S2_B15_L2_45_near_P1.jpg	
+P1	52	page B	B16	L2	45	near		S2_B16_L2_45_near_P1.jpg	
+P1	53	page C	SC	L2	0			S2_SC_L2_0_P1.jpg	whole page C
+P1	54	page C	SC	L2	30			S2_SC_L2_30_P1.jpg	whole page C
+P1	55	page C	SC	L2	45			S2_SC_L2_45_P1.jpg	whole page C
+P1	56	page C	SC	L2	0		crumpled	S2_SC_L2_0_crumpled_P1.jpg	whole crumpled page C
+P1	57	page A1	A01	L3	30	near		S2_A01_L3_30_near_P1.jpg	
+P1	58	page A1	A02	L3	30	near		S2_A02_L3_30_near_P1.jpg	
+P1	59	page A1	A03	L3	30	near		S2_A03_L3_30_near_P1.jpg	
+P1	60	page A1	A04	L3	30	near		S2_A04_L3_30_near_P1.jpg	
+P1	61	page A1	A05	L3	30	near		S2_A05_L3_30_near_P1.jpg	
+P1	62	page A1	A06	L3	30	near		S2_A06_L3_30_near_P1.jpg	
+P1	63	page A1	A07	L3	30	near		S2_A07_L3_30_near_P1.jpg	
+P1	64	page A1	A08	L3	30	near		S2_A08_L3_30_near_P1.jpg	
+P1	65	page A1	A09	L3	30	near		S2_A09_L3_30_near_P1.jpg	
+P1	66	page A1	A10	L3	30	near		S2_A10_L3_30_near_P1.jpg	
+P1	67	page A1	A11	L3	30	near		S2_A11_L3_30_near_P1.jpg	
+P1	68	page A1	A12	L3	30	near		S2_A12_L3_30_near_P1.jpg	
+P1	69	page A2	A13	L3	30	near		S2_A13_L3_30_near_P1.jpg	
+P1	70	page A2	A14	L3	30	near		S2_A14_L3_30_near_P1.jpg	
+P1	71	page A2	A15	L3	30	near		S2_A15_L3_30_near_P1.jpg	
+P1	72	page A2	A16	L3	30	near		S2_A16_L3_30_near_P1.jpg	
+P1	73	page A2	A17	L3	30	near		S2_A17_L3_30_near_P1.jpg	
+P1	74	page A2	A18	L3	30	near		S2_A18_L3_30_near_P1.jpg	
+P1	75	page A2	A19	L3	30	near		S2_A19_L3_30_near_P1.jpg	
+P1	76	page A2	A20	L3	30	near		S2_A20_L3_30_near_P1.jpg	
+P1	77	page A2	A21	L3	30	near		S2_A21_L3_30_near_P1.jpg	
+P1	78	page A2	A22	L3	30	near		S2_A22_L3_30_near_P1.jpg	
+P1	79	page A2	A23	L3	30	near		S2_A23_L3_30_near_P1.jpg	
+P1	80	page A2	A24	L3	30	near		S2_A24_L3_30_near_P1.jpg	
+P1	81	page C	SC	L3	0			S2_SC_L3_0_P1.jpg	whole page C
+P1	82	page C	SC	L3	30			S2_SC_L3_30_P1.jpg	whole page C
+P1	83	page C	SC	L3	45			S2_SC_L3_45_P1.jpg	whole page C
+P1	84	page C	SC	L3	0		crumpled	S2_SC_L3_0_crumpled_P1.jpg	whole crumpled page C
+P2	1	page A2	A13	L1	0	near		S2_A13_L1_0_near_P2.jpg	
+P2	2	page A2	A14	L1	0	near		S2_A14_L1_0_near_P2.jpg	
+P2	3	page A2	A15	L1	0	near		S2_A15_L1_0_near_P2.jpg	
+P2	4	page A2	A16	L1	0	near		S2_A16_L1_0_near_P2.jpg	
+P2	5	page A2	A17	L1	0	near		S2_A17_L1_0_near_P2.jpg	
+P2	6	page A2	A18	L1	0	near		S2_A18_L1_0_near_P2.jpg	
+P2	7	page A2	A19	L1	0	near		S2_A19_L1_0_near_P2.jpg	
+P2	8	page A2	A20	L1	0	near		S2_A20_L1_0_near_P2.jpg	
+P2	9	page A2	A21	L1	0	near		S2_A21_L1_0_near_P2.jpg	
+P2	10	page A2	A22	L1	0	near		S2_A22_L1_0_near_P2.jpg	
+P2	11	page A2	A23	L1	0	near		S2_A23_L1_0_near_P2.jpg	
+P2	12	page A2	A24	L1	0	near		S2_A24_L1_0_near_P2.jpg	
+P2	13	page B	B01	L1	0	near		S2_B01_L1_0_near_P2.jpg	
+P2	14	page B	B02	L1	0	near		S2_B02_L1_0_near_P2.jpg	
+P2	15	page B	B03	L1	0	near		S2_B03_L1_0_near_P2.jpg	
+P2	16	page B	B04	L1	0	near		S2_B04_L1_0_near_P2.jpg	
+P2	17	page B	B05	L1	0	near		S2_B05_L1_0_near_P2.jpg	
+P2	18	page B	B06	L1	0	near		S2_B06_L1_0_near_P2.jpg	
+P2	19	page B	B07	L1	0	near		S2_B07_L1_0_near_P2.jpg	
+P2	20	page B	B08	L1	0	near		S2_B08_L1_0_near_P2.jpg	
+P2	21	page B	B09	L1	0	near		S2_B09_L1_0_near_P2.jpg	
+P2	22	page B	B10	L1	0	near		S2_B10_L1_0_near_P2.jpg	
+P2	23	page B	B11	L1	0	near		S2_B11_L1_0_near_P2.jpg	
+P2	24	page B	B12	L1	0	near		S2_B12_L1_0_near_P2.jpg	
+P2	25	page B	B13	L1	0	near		S2_B13_L1_0_near_P2.jpg	
+P2	26	page B	B14	L1	0	near		S2_B14_L1_0_near_P2.jpg	
+P2	27	page B	B15	L1	0	near		S2_B15_L1_0_near_P2.jpg	
+P2	28	page B	B16	L1	0	near		S2_B16_L1_0_near_P2.jpg	
+P2	29	page B	B05	L1	0	near	curl	S2_B05_L1_0_near_curl_P2.jpg	page wrapped round a bottle or tin, code on the curve
+P2	30	page B	B13	L1	0	near	curl	S2_B13_L1_0_near_curl_P2.jpg	page wrapped round a bottle or tin, code on the curve
+P2	31	page C	SC	L1	0			S2_SC_L1_0_P2.jpg	whole page C
+P2	32	page C	SC	L1	30			S2_SC_L1_30_P2.jpg	whole page C
+P2	33	page C	SC	L1	45			S2_SC_L1_45_P2.jpg	whole page C
+P2	34	page C	SC	L1	0		crumpled	S2_SC_L1_0_crumpled_P2.jpg	whole crumpled page C
+P2	35	page A1	A01	L2	45	far		S2_A01_L2_45_far_P2.jpg	
+P2	36	page A1	A02	L2	45	far		S2_A02_L2_45_far_P2.jpg	
+P2	37	page A1	A03	L2	45	far		S2_A03_L2_45_far_P2.jpg	
+P2	38	page A1	A04	L2	45	far		S2_A04_L2_45_far_P2.jpg	
+P2	39	page A1	A05	L2	45	far		S2_A05_L2_45_far_P2.jpg	
+P2	40	page A1	A06	L2	45	far		S2_A06_L2_45_far_P2.jpg	
+P2	41	page A1	A07	L2	45	far		S2_A07_L2_45_far_P2.jpg	
+P2	42	page A1	A08	L2	45	far		S2_A08_L2_45_far_P2.jpg	
+P2	43	page A1	A09	L2	45	far		S2_A09_L2_45_far_P2.jpg	
+P2	44	page A1	A10	L2	45	far		S2_A10_L2_45_far_P2.jpg	
+P2	45	page A1	A11	L2	45	far		S2_A11_L2_45_far_P2.jpg	
+P2	46	page A1	A12	L2	45	far		S2_A12_L2_45_far_P2.jpg	
+P2	47	page A2	A21	L2	0	near	soft	S2_A21_L2_0_near_soft_P2.jpg	tap to focus beside the code, not on it
+P2	48	page B	B02	L2	0	near	soft	S2_B02_L2_0_near_soft_P2.jpg	tap to focus beside the code, not on it
+P2	49	page B	B10	L2	0	near	soft	S2_B10_L2_0_near_soft_P2.jpg	tap to focus beside the code, not on it
+P2	50	page B	B16	L2	0	near	soft	S2_B16_L2_0_near_soft_P2.jpg	tap to focus beside the code, not on it
+P2	51	page D	D01	L2	30	near		S2_D01_L2_30_near_P2.jpg	
+P2	52	page D	D02	L2	0	near		S2_D02_L2_0_near_P2.jpg	
+P2	53	page C	SC	L2	0			S2_SC_L2_0_P2.jpg	whole page C
+P2	54	page C	SC	L2	30			S2_SC_L2_30_P2.jpg	whole page C
+P2	55	page C	SC	L2	45			S2_SC_L2_45_P2.jpg	whole page C
+P2	56	page C	SC	L2	0		crumpled	S2_SC_L2_0_crumpled_P2.jpg	whole crumpled page C
+P2	57	page B	B01	L3	45	near		S2_B01_L3_45_near_P2.jpg	
+P2	58	page B	B02	L3	45	near		S2_B02_L3_45_near_P2.jpg	
+P2	59	page B	B03	L3	45	near		S2_B03_L3_45_near_P2.jpg	
+P2	60	page B	B04	L3	45	near		S2_B04_L3_45_near_P2.jpg	
+P2	61	page B	B05	L3	45	near		S2_B05_L3_45_near_P2.jpg	
+P2	62	page B	B06	L3	45	near		S2_B06_L3_45_near_P2.jpg	
+P2	63	page B	B07	L3	45	near		S2_B07_L3_45_near_P2.jpg	
+P2	64	page B	B08	L3	45	near		S2_B08_L3_45_near_P2.jpg	
+P2	65	page B	B09	L3	45	near		S2_B09_L3_45_near_P2.jpg	
+P2	66	page B	B10	L3	45	near		S2_B10_L3_45_near_P2.jpg	
+P2	67	page B	B11	L3	45	near		S2_B11_L3_45_near_P2.jpg	
+P2	68	page B	B12	L3	45	near		S2_B12_L3_45_near_P2.jpg	
+P2	69	page B	B13	L3	45	near		S2_B13_L3_45_near_P2.jpg	
+P2	70	page B	B14	L3	45	near		S2_B14_L3_45_near_P2.jpg	
+P2	71	page B	B15	L3	45	near		S2_B15_L3_45_near_P2.jpg	
+P2	72	page B	B16	L3	45	near		S2_B16_L3_45_near_P2.jpg	
+P2	73	page C	SC	L3	0			S2_SC_L3_0_P2.jpg	whole page C
+P2	74	page C	SC	L3	30			S2_SC_L3_30_P2.jpg	whole page C
+P2	75	page C	SC	L3	45			S2_SC_L3_45_P2.jpg	whole page C
+P2	76	page C	SC	L3	0		crumpled	S2_SC_L3_0_crumpled_P2.jpg	whole crumpled page C

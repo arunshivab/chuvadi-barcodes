@@ -18,10 +18,17 @@ public static class SvgRenderer
     public static string Render(MatrixSymbol symbol, SvgRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(symbol);
+        return Render(symbol.Matrix, symbol.QuietZoneModules, options, cancellationToken);
+    }
+
+    /// <summary>Renders a module grid of any width and height (square or rectangular).</summary>
+    internal static string Render(BitMatrix matrix, int symbolQuietZone, SvgRenderOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
         options ??= SvgRenderOptions.Default;
         ArgumentNullException.ThrowIfNull(options.DarkColor, nameof(options));
         ArgumentNullException.ThrowIfNull(options.Limits, nameof(options));
-        RenderLayout layout = RenderLayout.Create(symbol, options.ModuleSize, options.QuietZone);
+        RenderLayout layout = RenderLayout.Create(matrix, symbolQuietZone, options.ModuleSize, options.QuietZone);
         if (options.ModuleSize > options.Limits.MaxSvgModuleSize)
         {
             throw new BarcodeLimitExceededException(nameof(RenderLimits.MaxSvgModuleSize), options.Limits.MaxSvgModuleSize, options.ModuleSize);
@@ -31,10 +38,10 @@ public static class SvgRenderer
         (byte R, byte G, byte B, byte A)? light = options.LightColor is null ? null : ColourText.Parse(options.LightColor, nameof(options));
         string? title = options.Title is null ? null : EscapeTitle(options.Title);
 
-        int total = layout.TotalModules;
-        long side = layout.PixelSide;
+        int totalX = layout.TotalModulesX;
+        int totalY = layout.TotalModulesY;
         StringBuilder svg = new();
-        svg.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{side}\" height=\"{side}\" viewBox=\"0 0 {total} {total}\" shape-rendering=\"crispEdges\">\n");
+        svg.Append(CultureInfo.InvariantCulture, $"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{layout.PixelWidth}\" height=\"{layout.PixelHeight}\" viewBox=\"0 0 {totalX} {totalY}\" shape-rendering=\"crispEdges\">\n");
         if (title is not null)
         {
             svg.Append("<title>").Append(title).Append("</title>\n");
@@ -42,11 +49,10 @@ public static class SvgRenderer
 
         if (light is (byte R, byte G, byte B, byte A) l)
         {
-            svg.Append(CultureInfo.InvariantCulture, $"<rect width=\"{total}\" height=\"{total}\" fill=\"{ColourText.ToHex(l)}\"{Opacity(l.A)}/>\n");
+            svg.Append(CultureInfo.InvariantCulture, $"<rect width=\"{totalX}\" height=\"{totalY}\" fill=\"{ColourText.ToHex(l)}\"{Opacity(l.A)}/>\n");
         }
 
         svg.Append(CultureInfo.InvariantCulture, $"<path fill=\"{ColourText.ToHex(dark)}\"{Opacity(dark.A)} d=\"");
-        BitMatrix matrix = symbol.Matrix;
         bool first = true;
         for (int y = 0; y < matrix.Height; y++)
         {

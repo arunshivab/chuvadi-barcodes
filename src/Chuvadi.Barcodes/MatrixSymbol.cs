@@ -23,6 +23,6 @@ public abstract class MatrixSymbol
     /// <summary>Gets the module grid, without quiet zone.</summary>
     public BitMatrix Matrix { get; }
 
-    /// <summary>Gets the quiet zone the symbology requires on every side, in modules (4 for QR Code, 2 for Micro QR Code).</summary>
+    /// <summary>Gets the quiet zone the symbology requires on every side, in modules (4 for QR Code, 2 for Micro QR Code, 1 for Data Matrix). It is the minimum; in print, a larger quiet zone, set in the renderer's options, is often safer.</summary>
     public int QuietZoneModules { get; }
 }

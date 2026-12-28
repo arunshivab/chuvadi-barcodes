@@ -71,6 +71,10 @@ Status: T1 checkpoint, 2026-11-27. Grows with each tier.
 | S-RD-8 | R. Hartley and A. Zisserman, *Multiple View Geometry in Computer Vision*, 2nd ed., Cambridge University Press, 2004, ch. 4 (estimating a 2D projective transformation from point correspondences) | method known; not re-read in this session | Least-squares homography from more than four points (TRACE §15, timing tracking) |
 | S-RD-9 | R. C. Gonzalez and R. E. Woods, *Digital Image Processing*, 4th ed., Pearson, 2018, ch. 2 (image interpolation: bilinear) | method known; not re-read in this session | Sub-pixel (bilinear) sampling in Micro QR timing tracking (TRACE §15, T5-15) |
 
+## Data Matrix (0.2.0)
+
+Data Matrix: every source is in [`cleanroom/datamatrix/CLEANROOM.md`](cleanroom/datamatrix/CLEANROOM.md), part A2. It was written by a separate clean-room author (D-061).
+
 ## Oracles (run as black boxes only)
 
 | Tool | Version | Where |

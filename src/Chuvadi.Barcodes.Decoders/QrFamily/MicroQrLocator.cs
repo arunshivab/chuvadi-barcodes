@@ -20,6 +20,13 @@ namespace Chuvadi.Barcodes.Decoders.QrFamily;
 /// the 8 axis choices (4 rotations, mirrored or not) and each size 11, 13, 15, 17 is scored by
 /// how many timing and quiet-zone modules match; the best few are sampled and decoded.
 /// </para>
+/// <para>
+/// Second look (0.2.0 T2-4, D-053): the first look searches for the ring's outer edge from 2.75 to
+/// 5.5 of the finder's average module size, which assumes the modules are about square. Seen at a
+/// steep angle they aren't: on one axis the edge can sit nearer than 2.75 average modules, and blur
+/// joins the ring to the core there. A finder whose first attempt failed can be looked at again with the ring edge walked from inside the core (<see cref="RingEdge"/>) and the ray
+/// lengths smoothed by a circular median, after every first attempt of the read.
+/// </para>
 /// </remarks>
 internal static class MicroQrLocator
 {
@@ -37,14 +44,20 @@ internal static class MicroQrLocator
     /// </summary>
     public readonly record struct Placement(Homography Map, int Size, bool Mirrored, double Score, bool Tracked);
 
-    public static List<Placement> Locate(GreyImage image, BlockThreshold threshold, bool inverted, (double X, double Y) centre, double module, bool allowMirrored)
+    public static List<Placement> Locate(GreyImage image, BlockThreshold threshold, bool inverted, (double X, double Y) centre, double module, bool allowMirrored, bool secondLook = false)
     {
         List<Placement> placements = [];
         double[] r = new double[Rays];
         for (int i = 0; i < Rays; i++)
         {
             double angle = 2 * Math.PI * i / Rays;
-            r[i] = OuterEdge(image, threshold, inverted, centre, (Math.Cos(angle), Math.Sin(angle)), module);
+            (double X, double Y) direction = (Math.Cos(angle), Math.Sin(angle));
+            r[i] = secondLook ? RingEdge(image, threshold, inverted, centre, direction, module) : OuterEdge(image, threshold, inverted, centre, direction, module);
+        }
+
+        if (secondLook)
+        {
+            SmoothRays(r);
         }
 
         // θ (0 to 90°, one ray step) minimising the four-way sum; missing rays count as far.
@@ -67,20 +80,32 @@ internal static class MicroQrLocator
             }
         }
 
+        // Second look: the four-way sum assumes the finder looks square. Squashed to about half,
+        // with blur rounding its corners, the 45° rays can sum shorter than the true axes. So the
+        // first axis is the shortest pair of opposite rays (one pair of edges' normal), and the
+        // second the shortest pair 60° to 120° from it, which also allows a skewed finder.
+        int second = best + quarter;
+        if (secondLook && Axes(r) is (int first, int other))
+        {
+            best = first;
+            second = other;
+        }
+
         double r0 = r[best];
-        double r1 = r[best + quarter];
-        double r2 = r[best + (2 * quarter)];
-        double r3 = r[best + (3 * quarter)];
+        double r1 = r[second % Rays];
+        double r2 = r[(best + (2 * quarter)) % Rays];
+        double r3 = r[(second + (2 * quarter)) % Rays];
         if (double.IsNaN(r0) || double.IsNaN(r1) || double.IsNaN(r2) || double.IsNaN(r3))
         {
             return placements;
         }
 
         double theta = 2 * Math.PI * best / Rays;
+        double theta2 = 2 * Math.PI * second / Rays;
         double mu = (r0 + r2) / 7;
         double mv = (r1 + r3) / 7;
         (double X, double Y) e1 = (Math.Cos(theta) * mu, Math.Sin(theta) * mu);
-        (double X, double Y) e2 = (-Math.Sin(theta) * mv, Math.Cos(theta) * mv);
+        (double X, double Y) e2 = (Math.Cos(theta2) * mv, Math.Sin(theta2) * mv);
 
         // The ray grid fixes θ only to 3°, which drifts half a module across an M4. Refine each
         // axis from the finder's own edges: walking along e1 meets edges that run along e2, and
@@ -533,6 +558,161 @@ internal static class MicroQrLocator
         }
 
         return double.NaN;
+    }
+
+    /// <summary>
+    /// Second look (T2-4): distance from the centre to the ring's outer edge, walked from inside the
+    /// core (0.5 modules) to 5.5 modules. Crossings undone within 0.3 modules are threshold flicker
+    /// and dropped in pairs. When the ring is resolved, the walk meets the core's edge, the ring's
+    /// inner edge and its outer edge, the first at about 1.5/3.5 of the last (0.25 to 0.6 accepted):
+    /// the last is the answer. Otherwise blur has joined the ring to the core and the first
+    /// dark-to-light edge is the outer one. NaN if there is none.
+    /// </summary>
+    internal static double RingEdge(GreyImage image, BlockThreshold threshold, bool inverted, (double X, double Y) centre, (double X, double Y) direction, double module)
+    {
+        List<(double T, bool DarkToLight)> crossings = [];
+        double step = 0.25;
+        double previous = double.NaN;
+        double previousT = 0;
+        for (double t = 0.5 * module; t <= 5.5 * module; t += step)
+        {
+            double x = centre.X + (t * direction.X);
+            double y = centre.Y + (t * direction.Y);
+            if (x < 1 || y < 1 || x >= image.Width - 1 || y >= image.Height - 1)
+            {
+                break;
+            }
+
+            double v = image[(int)x, (int)y] - threshold.Threshold((int)x, (int)y);
+            if (inverted)
+            {
+                v = -v;
+            }
+
+            if (!double.IsNaN(previous) && (previous < 0) != (v < 0))
+            {
+                crossings.Add((previousT + (previous / (previous - v) * (t - previousT)), previous < 0));
+            }
+
+            previous = v;
+            previousT = t;
+        }
+
+        for (int i = 0; i + 1 < crossings.Count;)
+        {
+            if (crossings[i + 1].T - crossings[i].T < 0.3 * module)
+            {
+                crossings.RemoveRange(i, 2);
+                i = Math.Max(0, i - 1);
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        int first = crossings.FindIndex(c => c.DarkToLight);
+        if (first < 0)
+        {
+            return double.NaN;
+        }
+
+        if (first + 2 < crossings.Count && !crossings[first + 1].DarkToLight && crossings[first + 2].DarkToLight)
+        {
+            double ratio = crossings[first].T / crossings[first + 2].T;
+            if (ratio is >= 0.25 and <= 0.6)
+            {
+                return crossings[first + 2].T;
+            }
+        }
+
+        return crossings[first].T;
+    }
+
+    /// <summary>
+    /// Second look (T2-4): the two axis rays, as edge normals. A ray meets an edge square-on where its
+    /// length plus its opposite's, S, has a local minimum (no smaller within 3 rays either side). The
+    /// first axis is the smallest S overall; the second the smallest local minimum of S 60° to 120°
+    /// from it, or the perpendicular when there is none. A local minimum, not just the smallest S in
+    /// that range: on a finder squashed to half, rays leaning towards the short axis meet the near
+    /// edges first and come back shorter than the long axis's true normal. Null if a ray pair is
+    /// missing at the first axis.
+    /// </summary>
+    private static (int First, int Second)? Axes(double[] r)
+    {
+        int half = r.Length / 2;
+        double S(int i) => r[((i % r.Length) + r.Length) % r.Length] + r[(((i + half) % r.Length) + r.Length) % r.Length];
+        int first = -1;
+        double firstSum = double.MaxValue;
+        for (int i = 0; i < half; i++)
+        {
+            double v = S(i);
+            if (!double.IsNaN(v) && v < firstSum)
+            {
+                firstSum = v;
+                first = i;
+            }
+        }
+
+        if (first < 0)
+        {
+            return null;
+        }
+
+        int second = first + (r.Length / 4);
+        double secondSum = double.MaxValue;
+        for (int d = r.Length / 6; d <= r.Length / 3; d++)
+        {
+            int i = first + d;
+            double v = S(i);
+            if (double.IsNaN(v) || v >= secondSum)
+            {
+                continue;
+            }
+
+            bool local = true;
+            for (int k = 1; k <= 3 && local; k++)
+            {
+                local = !(S(i - k) < v) && !(S(i + k) < v);
+            }
+
+            if (local)
+            {
+                secondSum = v;
+                second = i;
+            }
+        }
+
+        return (first, second % r.Length);
+    }
+
+    /// <summary>
+    /// Second look (T2-4): replaces each ray length by the median of the 7 rays centred on it (21°),
+    /// missing rays left out, so a single ray caught by a stray crossing can't decide the axis angle.
+    /// A ray keeps its value when fewer than 4 of the 7 are present.
+    /// </summary>
+    private static void SmoothRays(double[] r)
+    {
+        double[] raw = (double[])r.Clone();
+        double[] window = new double[7];
+        for (int i = 0; i < r.Length; i++)
+        {
+            int n = 0;
+            for (int k = -3; k <= 3; k++)
+            {
+                double v = raw[(i + k + r.Length) % r.Length];
+                if (!double.IsNaN(v))
+                {
+                    window[n++] = v;
+                }
+            }
+
+            if (n >= 4)
+            {
+                Array.Sort(window, 0, n);
+                r[i] = window[n / 2];
+            }
+        }
     }
 
     private static (double X, double Y) Negate((double X, double Y) v) => (-v.X, -v.Y);

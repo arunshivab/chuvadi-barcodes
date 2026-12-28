@@ -29,12 +29,15 @@ import zxingcpp
 from PIL import Image
 
 SHEETS = os.path.join(os.path.dirname(__file__), "..", "corpus", "photo-sheets", "manifest.tsv")
+# Shoot 2 (0.2.0, D-1076): photos named "S2_..." show sheet set 2, and the whole shoot is the
+# held-out set (sealed by SEAL-shoot2.sha256 before anyone looked at it).
+SHEETS_2 = os.path.join(os.path.dirname(__file__), "..", "corpus", "photo-sheets-2", "manifest.tsv")
 PAGE_C_SINGLES = [f"C{i:02d}" for i in range(1, 13)] + ["C17", "C18"]
 
 
-def manifest() -> dict:
+def manifest(sheet_set: int = 1) -> dict:
     out = {}
-    with open(SHEETS, encoding="utf-8") as f:
+    with open(SHEETS_2 if sheet_set == 2 else SHEETS, encoding="utf-8") as f:
         for line in f:
             if not line.startswith("#"):
                 fields = line.rstrip("\n").split("\t")
@@ -46,7 +49,10 @@ def describe(name: str) -> dict:
     """Target, light, angle, distance, extra and phone from a file name (shot list section 3)."""
     stem = os.path.splitext(name)[0]
     parts = stem.split("_")
-    info = {"target": parts[0], "light": "", "angle": "", "distance": "", "extra": "", "phone": ""}
+    sheet_set = 1
+    if parts[0] == "S2":
+        sheet_set, parts = 2, parts[1:]
+    info = {"target": parts[0], "light": "", "angle": "", "distance": "", "extra": "", "phone": "", "set": sheet_set}
     for p in parts[1:]:
         if p in ("L1", "L2", "L3"):
             info["light"] = p
@@ -103,15 +109,23 @@ def zxingcpp_version() -> str:
 
 
 def run(photo_dir: str, work: str, report: str) -> None:
-    sheets = manifest()
     os.makedirs(work, exist_ok=True)
     splits = {}
-    split_path = os.path.join(os.path.dirname(__file__), "..", "corpus", "photo-split.tsv")
-    with open(split_path, encoding="utf-8") as f:
-        for line in f:
-            if not line.startswith("#"):
-                name, part = line.rstrip("\n").split("\t")[:2]
-                splits[name] = part
+    shoot2 = sorted(n for n in os.listdir(photo_dir) if n.startswith("S2_") and n.lower().endswith(".jpg"))
+    if shoot2:
+        # Shoot 2: every photo is held out, and its targets are sheet set 2's (D-1076).
+        if any(n.lower().endswith(".jpg") and not n.startswith("S2_") for n in os.listdir(photo_dir)):
+            raise SystemExit("shoot-2 photos (S2_) and shoot-1 photos are in the same folder; keep them apart")
+        sheets = manifest(2)
+        splits = {n: "heldout" for n in shoot2}
+    else:
+        sheets = manifest()
+        split_path = os.path.join(os.path.dirname(__file__), "..", "corpus", "photo-split.tsv")
+        with open(split_path, encoding="utf-8") as f:
+            for line in f:
+                if not line.startswith("#"):
+                    name, part = line.rstrip("\n").split("\t")[:2]
+                    splits[name] = part
 
     rows = []
     for name in sorted(splits):

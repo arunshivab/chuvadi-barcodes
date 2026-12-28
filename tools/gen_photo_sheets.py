@@ -7,6 +7,11 @@ tooling only) lays them out on A4 pages at 300 dpi.
 
     dotnet build examples/Chuvadi.Barcodes.Cli -c Release
     python3 tools/gen_photo_sheets.py corpus/photo-sheets
+    python3 tools/gen_photo_sheets.py corpus/photo-sheets-2 --set=2
+
+Set 2 (0.2.0 shoot 2, D-1076) has the same pages, layouts, versions, levels and module sizes as
+set 1, but every code holds different fictional text and every label starts with "S2", so the
+new held-out photos show no code that was tuned on. Set 1 is unchanged.
 
 Writes sheets.pdf (5 A4 portrait pages, exactly 595.28 × 841.89 pt; print at "Actual size"), one PNG
 per page and manifest.tsv (id, format, version, level, printed module size in mm, text as UTF-8 hex).
@@ -151,8 +156,26 @@ def write_pdf(path: str, pages: list) -> None:
         f.write(out)
 
 
+# Set 2 (D-1076): every filler text of set 1, replaced. Digits-only codes get new digit runs.
+SET2 = {
+    "fictional sample text for the photo corpus, 0123456789. ": "second fictional set for the new held-out shoot, 9753108642. ",
+    "FICTIONAL SAMPLE 0123456789 ": "SECOND FICTIONAL SET 9753108642 ",
+    "0123456789": "9753108642",
+    "MICRO 0123456789 ": "MICRO TWO 9753108642 ",
+    "MULTI 0123456789 ": "MULTI TWO 9753108642 ",
+    "C13-C16 structured append set: fictional text in four parts. ": "Second structured append set, new fictional text, in parts. ",
+    "INVERTED 0123456789 ": "INVERTED TWO 9753108642 ",
+    "INV 0123456789 ": "INV2 9753108642 ",
+    "dense fictional sample text, 0123456789. ": "dense second fictional set, 9753108642. ",
+    "largest fictional sample, 0123456789. ": "largest second fictional set, 9753108642. ",
+}
+
+
 def main() -> None:
     out_dir = sys.argv[1]
+    sheet_set = 2 if "--set=2" in sys.argv[2:] else 1
+    text_for = (lambda a: SET2[a]) if sheet_set == 2 else (lambda a: a)
+    mark = "S2 " if sheet_set == 2 else ""
     os.makedirs(out_dir, exist_ok=True)
     work = tempfile.mkdtemp()
     manifest = []
@@ -172,9 +195,9 @@ def main() -> None:
             version = versions[n]
             level = "LMQH"[n % 4]
             module_mm = sizes[(n // 4) % 3] if version <= 10 else 0.5 if version <= 22 else 0.42
-            alphabet = "fictional sample text for the photo corpus, 0123456789. " if n % 2 == 0 else "FICTIONAL SAMPLE 0123456789 "
+            alphabet = text_for("fictional sample text for the photo corpus, 0123456789. " if n % 2 == 0 else "FICTIONAL SAMPLE 0123456789 ")
             text, png = filled("qr", ident, version, level, alphabet, work)
-            items.append(item(png, "qr", version, module_mm, f"{ident}  v{version}-{level}  {printed_mm(module_mm):.2f} mm"))
+            items.append(item(png, "qr", version, module_mm, f"{mark}{ident}  v{version}-{level}  {printed_mm(module_mm):.2f} mm"))
             record(ident, "qr", version, level, module_mm, text)
         pages.append(layout(items))
 
@@ -187,11 +210,11 @@ def main() -> None:
         ident = f"B{n + 1:02d}"
         if version == 1:
             # M1 holds digits only: the id's digits, then digits.
-            text, png = filled("microqr", ident[1:], version, level, "0123456789", work, separator="")
+            text, png = filled("microqr", ident[1:], version, level, text_for("0123456789"), work, separator="")
         else:
-            alphabet = "0123456789" if version == 2 else "MICRO 0123456789 "
+            alphabet = text_for("0123456789" if version == 2 else "MICRO 0123456789 ")
             text, png = filled("microqr", ident, version, level, alphabet, work)
-        items.append(item(png, "microqr", version, module_mm, f"{ident}  M{version}-{level[0]}  {printed_mm(module_mm):.2f} mm"))
+        items.append(item(png, "microqr", version, module_mm, f"{mark}{ident}  M{version}-{level[0]}  {printed_mm(module_mm):.2f} mm"))
         record(ident, "microqr", version, level, module_mm, text)
     pages.append(layout(items))
 
@@ -199,34 +222,34 @@ def main() -> None:
     items = []
     for n in range(12):
         ident = f"C{n + 1:02d}"
-        text, png = filled("qr", ident, 2, "M", "MULTI 0123456789 ", work)
-        items.append(item(png, "qr", 2, 0.6, ident))
+        text, png = filled("qr", ident, 2, "M", text_for("MULTI 0123456789 "), work)
+        items.append(item(png, "qr", 2, 0.6, f"{mark}{ident}"))
         record(ident, "qr", 2, "M", 0.6, text)
-    sa_text = "C13-C16 structured append set: fictional text in four parts. " * 6
+    sa_text = text_for("C13-C16 structured append set: fictional text in four parts. ") * 6
     prefix = os.path.join(work, "sa")
     lines = subprocess.run(CLI + ["encode-structured", sa_text, "6", prefix], capture_output=True, text=True, check=True).stdout.split("\n")
     parts = [l.split("\t") for l in lines if l]
     for i, (png, version, _) in enumerate(parts):
         ident = f"C{13 + i:02d}"
         v = int(version[1:])
-        items.append(item(png, "qr", v, 0.45, f"{ident}  part {i + 1}/{len(parts)}"))
+        items.append(item(png, "qr", v, 0.45, f"{mark}{ident}  part {i + 1}/{len(parts)}"))
         record(ident, "qr-structured-part", v, "M", 0.45, "", f"part {i + 1} of {len(parts)}; whole message in C00")
     record("C00", "qr-structured-message", 0, "M", 0.45, sa_text, f"assembled from C13-C{12 + len(parts)}")
-    text, png = filled("qr", "C17", 5, "Q", "INVERTED 0123456789 ", work)
-    items.append(item(png, "qr", 5, 0.8, "C17  inverted", invert=True))
+    text, png = filled("qr", "C17", 5, "Q", text_for("INVERTED 0123456789 "), work)
+    items.append(item(png, "qr", 5, 0.8, f"{mark}C17  inverted", invert=True))
     record("C17", "qr", 5, "Q", 0.8, text, "inverted (light on dark)")
-    text, png = filled("microqr", "C18", 3, "M", "INV 0123456789 ", work)
-    items.append(item(png, "microqr", 3, 0.9, "C18  inverted Micro QR", invert=True))
+    text, png = filled("microqr", "C18", 3, "M", text_for("INV 0123456789 "), work)
+    items.append(item(png, "microqr", 3, 0.9, f"{mark}C18  inverted Micro QR", invert=True))
     record("C18", "microqr", 3, "M", 0.9, text, "inverted (light on dark)")
     pages.append(layout(items))
 
     # Sheet D: large dense codes.
     items = []
-    text, png = filled("qr", "D01", 25, "M", "dense fictional sample text, 0123456789. ", work)
-    items.append(item(png, "qr", 25, 0.6, "D01  v25-M  0.6 mm"))
+    text, png = filled("qr", "D01", 25, "M", text_for("dense fictional sample text, 0123456789. "), work)
+    items.append(item(png, "qr", 25, 0.6, f"{mark}D01  v25-M  0.6 mm"))
     record("D01", "qr", 25, "M", 0.6, text)
-    text, png = filled("qr", "D02", 40, "L", "largest fictional sample, 0123456789. ", work)
-    items.append(item(png, "qr", 40, 0.5, "D02  v40-L  0.5 mm"))
+    text, png = filled("qr", "D02", 40, "L", text_for("largest fictional sample, 0123456789. "), work)
+    items.append(item(png, "qr", 40, 0.5, f"{mark}D02  v40-L  0.5 mm"))
     record("D02", "qr", 40, "L", 0.5, text)
     pages.append(layout(items))
 
@@ -237,7 +260,64 @@ def main() -> None:
         f.write("# id\tformat\tversion\tlevel\tmodule_mm\tnote\ttext_utf8_hex\n")
         for row in manifest:
             f.write("\t".join(row) + "\n")
+    if sheet_set == 2:
+        write_shot_list(out_dir)
     print(f"{len(pages)} pages, {len(manifest)} entries -> {out_dir}")
+
+
+def shoot2_shots() -> list:
+    """The 160 shots of shoot 2 (PHOTO-SHOOT-PLAN-barcodes-0.2.0.md section 4) as
+    (target, light, angle, distance, extra, phone, note)."""
+    shots = []
+    for n in range(1, 25):
+        a = f"A{n:02d}"
+        shots.append((a, "L1", "45", "near", "", "P1", ""))
+        shots.append((a, "L3", "30", "near", "", "P1", ""))
+        shots.append((a, "L2", "45", "far", "", "P2", "") if n <= 12 else (a, "L1", "0", "near", "", "P2", ""))
+    for n in range(1, 17):
+        b = f"B{n:02d}"
+        shots.append((b, "L2", "45", "near", "", "P1", ""))
+        shots.append((b, "L1", "0", "near", "", "P2", ""))
+        shots.append((b, "L3", "45", "near", "", "P2", ""))
+    for phone in ("P1", "P2"):
+        for light in ("L1", "L2", "L3"):
+            for angle in ("0", "30", "45"):
+                shots.append(("SC", light, angle, "", "", phone, "whole page C"))
+        for light in ("L1", "L2", "L3"):
+            shots.append(("SC", light, "0", "", "crumpled", phone, "whole crumpled page C"))
+    shots += [("D01", "L1", "0", "near", "", "P1", ""), ("D01", "L2", "30", "near", "", "P2", ""),
+              ("D02", "L1", "30", "near", "", "P1", ""), ("D02", "L2", "0", "near", "", "P2", "")]
+    curl = "page wrapped round a bottle or tin, code on the curve"
+    soft = "tap to focus beside the code, not on it"
+    shots += [(t, "L1", "0", "near", "curl", "P1", curl) for t in ("A03", "A11", "A19")]
+    shots += [(t, "L1", "0", "near", "curl", "P2", curl) for t in ("B05", "B13")]
+    shots += [(t, "L1", "0", "near", "soft", "P1", soft) for t in ("A07", "A15", "A23")]
+    shots += [(t, "L2", "0", "near", "soft", "P2", soft) for t in ("B02", "B10", "B16", "A21")]
+    return shots
+
+
+def write_shot_list(out_dir: str) -> None:
+    """shot-list.tsv in capture order: all P1 shots, then all P2 shots; within a phone, grouped by
+    light (L1, L2, L3) because changing the light is the slow part, then in sheet order."""
+    page = {"A": "A1", "B": "B", "S": "C", "D": "D"}
+    def sheet(target: str) -> str:
+        return "A2" if target[0] == "A" and int(target[1:]) > 12 else page[target[0]]
+    shots = shoot2_shots()
+    order = {"A": 0, "B": 1, "D": 2, "S": 3}
+    rows = sorted(shots, key=lambda s: (s[5], s[1], order[s[0][0]], s[4] != "", s[0], int(s[2])))
+    names = set()
+    with open(os.path.join(out_dir, "shot-list.tsv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("# phone\tshot\tsheet\ttarget\tlight\tangle\tdistance\textra\tfile name\tnote\n")
+        count = {"P1": 0, "P2": 0}
+        for target, light, angle, distance, extra, phone, note in rows:
+            count[phone] += 1
+            name = "_".join(p for p in ("S2", target, light, angle, distance, extra, phone) if p) + ".jpg"
+            if name in names:
+                raise SystemExit(f"duplicate shot name {name}")
+            names.add(name)
+            f.write(f"{phone}\t{count[phone]}\tpage {sheet(target)}\t{target}\t{light}\t{angle}\t{distance}\t{extra}\t{name}\t{note}\n")
+    if count != {"P1": 84, "P2": 76}:
+        raise SystemExit(f"shot counts {count}, expected P1 84 and P2 76")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+# zint -b DATAMATRIX --vers=4 --dump -d <data>
+data-hex: 3233303630343337313632303331363938363438343033323336
+rows: 16
+columns: 16
+expect: refused
